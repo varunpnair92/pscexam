@@ -30,6 +30,7 @@ import 'theme_controller.dart';
 import 'exam_splash_page.dart'; // 🔥 Import ExamSplashPage
 import 'exam_story_page.dart';
 import 'keyword_search_page.dart';
+import 'study_mode_page.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'push_notification_service.dart';
 import 'ad_controller.dart';
@@ -181,6 +182,9 @@ class MyApp extends StatelessWidget {
         // 🌟 MASTER KEYWORD HIERARCHY NAVIGATION
         GetPage(name: '/masterkeyword', page: () => const MasterKeywordNavigationPage()),
         GetPage(name: '/masterKeyword', page: () => const MasterKeywordNavigationPage()),
+
+        // 📖 UNIFIED STUDY MODE (Classified Description + Summary)
+        GetPage(name: '/studyMode', page: () => const StudyModePage()),
       ],
     );
   }

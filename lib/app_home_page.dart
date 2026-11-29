@@ -77,17 +77,7 @@ class AppHomePage extends StatelessWidget {
                             const SizedBox(height: 8),
                             const NewsTickerWidget(), // 📰 Flash News
                             const SizedBox(height: 4),
-                            const BoosterStoryWidget(), // 🌟 Booster Stories
-                            ...ctrl.extraDynamicCategories.map((cat) {
-                              return Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: DynamicStoryWidget(
-                                  title: cat['title'] ?? '',
-                                  orientation: cat['orientation'] ?? 'horizontal',
-                                  items: cat['items'] ?? [],
-                                ),
-                              );
-                            }),
+                            ..._buildUpperDynamicSections(ctrl),
                             const SizedBox(height: 4),
                             _resumeCard(), // 🔥 Premium Green Resume Card
                             const SizedBox(height: 4),
@@ -95,31 +85,7 @@ class AppHomePage extends StatelessWidget {
                             const SizedBox(height: 16),
                             _examStatsSection(),
                             const SizedBox(height: 24),
-                            if (ctrl.attemptCategories.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 20),
-                                child: DynamicStoryWidget(
-                                  title: ctrl.attemptSectionName.value,
-                                  orientation: ctrl.attemptOrientation.value,
-                                  items: ctrl.attemptCategories,
-                                ),
-                              ),
-
-                            if (ctrl.examCategories.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 20),
-                                child: _boxedSection(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      _sectionTitle(ctrl.examSectionName.value),
-                                      const SizedBox(height: 16),
-                                      _examCategoriesGrid(),
-                                    ],
-                                  ),
-                                ),
-                              ),
-
+                            ..._buildLowerDynamicSections(ctrl),
                             _boxedSection(child: _quickActions()),
                             const SizedBox(height: 32),
                           ]),
@@ -138,6 +104,66 @@ class AppHomePage extends StatelessWidget {
       ),
     );
     });
+  }
+
+  List<Widget> _buildUpperDynamicSections(HomeController ctrl) {
+    final List<Map<String, dynamic>> sections = [
+      {
+        'app_order': ctrl.boosterOrder.value,
+        'widget': const BoosterStoryWidget(),
+      },
+      ...ctrl.extraDynamicCategories.map((cat) => {
+            'app_order': HomeController.parseAppOrder(cat['app_order']),
+            'widget': Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: DynamicStoryWidget(
+                title: cat['title'] ?? '',
+                orientation: cat['orientation'] ?? 'horizontal',
+                items: cat['items'] ?? [],
+              ),
+            ),
+          }),
+    ];
+    return HomeController.sortByAppOrder(sections)
+        .map<Widget>((entry) => (entry as Map<String, dynamic>)['widget'] as Widget)
+        .toList();
+  }
+
+  List<Widget> _buildLowerDynamicSections(HomeController ctrl) {
+    final List<Map<String, dynamic>> sections = [
+      if (ctrl.attemptCategories.isNotEmpty)
+        {
+          'app_order': ctrl.attemptOrder.value,
+          'widget': Padding(
+            padding: const EdgeInsets.only(bottom: 20),
+            child: DynamicStoryWidget(
+              title: ctrl.attemptSectionName.value,
+              orientation: ctrl.attemptOrientation.value,
+              items: ctrl.attemptCategories,
+            ),
+          ),
+        },
+      if (ctrl.examCategories.isNotEmpty)
+        {
+          'app_order': ctrl.examOrder.value,
+          'widget': Padding(
+            padding: const EdgeInsets.only(bottom: 20),
+            child: _boxedSection(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sectionTitle(ctrl.examSectionName.value),
+                  const SizedBox(height: 16),
+                  _examCategoriesGrid(),
+                ],
+              ),
+            ),
+          ),
+        },
+    ];
+    return HomeController.sortByAppOrder(sections)
+        .map<Widget>((entry) => (entry as Map<String, dynamic>)['widget'] as Widget)
+        .toList();
   }
 
   // ─── SliverAppBar ─────────────────────────────────────────────

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'study_search_controller.dart';
 import 'modern_study_card.dart';
-import 'smart_explanation_card.dart';
+import 'study_mode_page.dart';
 import 'app_theme.dart';
 
 class StudySearchPage extends StatelessWidget {
@@ -30,6 +30,23 @@ class StudySearchPage extends StatelessWidget {
                 title: "Study Search",
                 onBack: ctrl.handleBack,
                 actions: [
+                  IconButton(
+                    icon: const Icon(Icons.auto_stories_rounded, color: AppTheme.primary),
+                    tooltip: "Open Study Mode",
+                    onPressed: () {
+                      final kw = ctrl.currentKeyword.value.trim();
+                      if (kw.isNotEmpty) {
+                        StudyModeHelper.open(
+                          keyword: kw,
+                          description: ctrl.description.value,
+                          summary: ctrl.summary.value,
+                          summaryLines: ctrl.summaryLines.toList(),
+                          pointByPoint: ctrl.pointByPointList.toList(),
+                          point: ctrl.point.value,
+                        );
+                      }
+                    },
+                  ),
                   IconButton(
                     icon: const Icon(Icons.hub_rounded, color: AppTheme.primary),
                     tooltip: "Open Graph View",
@@ -70,7 +87,11 @@ class StudySearchPage extends StatelessWidget {
                     return _buildInitialSearchState();
                   }
 
-                  if (ctrl.questions.isEmpty && ctrl.descriptionPages.isEmpty) {
+                  if (ctrl.questions.isEmpty &&
+                      ctrl.description.value.isEmpty &&
+                      ctrl.summary.value.isEmpty &&
+                      ctrl.summaryLines.isEmpty &&
+                      ctrl.descriptionPages.isEmpty) {
                     return Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -322,64 +343,40 @@ class StudySearchPage extends StatelessWidget {
     );
   }
 
-  /// Note Tab (Smart Notes matching studyFull Page)
+  /// Note Tab (Combined Classified Description + Summary in Study Mode)
   Widget _buildDescriptionTab(StudySearchController controller, Color primary) {
     return Obx(() {
-      final pages = controller.descriptionPages;
-      if (pages.isEmpty) {
+      final topicName = controller.currentKeyword.value.isNotEmpty
+          ? controller.currentKeyword.value
+          : "Note";
+      final bool hasAnyNote = controller.description.value.isNotEmpty ||
+          controller.summary.value.isNotEmpty ||
+          controller.summaryLines.isNotEmpty ||
+          controller.pointByPointList.isNotEmpty ||
+          controller.point.value.isNotEmpty;
+
+      if (!controller.isNoteLoading.value && !hasAnyNote) {
         return const Center(
           child: Text("No Note Available", style: TextStyle(color: Colors.grey)),
         );
       }
 
-      final topicName = controller.currentKeyword.value.isNotEmpty
-          ? controller.currentKeyword.value
-          : "Note";
-
-      return Column(
-        children: [
-          Expanded(
-            child: PageView.builder(
-              itemCount: pages.length,
-              onPageChanged: (i) => controller.currentPage.value = i,
-              itemBuilder: (_, i) {
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    child: SmartExplanationCard(
-                      description: pages[i],
-                      keyword: topicName,
-                      category: topicName,
-                      title: "Note",
-                      initiallyExpanded: true,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          // Page Indicator (shown only if multiple pages exist)
-          if (pages.length > 1)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(pages.length, (index) {
-                  return Obx(() => AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        height: 6,
-                        width: controller.currentPage.value == index ? 24 : 6,
-                        decoration: BoxDecoration(
-                          color: controller.currentPage.value == index ? primary : Colors.white.withOpacity(0.5),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ));
-                }),
-              ),
-            ),
-        ],
+      return SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        child: ClassifiedStudyContentWidget(
+          keyword: topicName,
+          description: controller.description.value,
+          summary: controller.summary.value,
+          summaryLines: List<String>.from(controller.summaryLines),
+          pointByPoint: List<dynamic>.from(controller.pointByPointList),
+          point: controller.point.value,
+          category: topicName,
+          isLoading: controller.isNoteLoading.value,
+          onKeywordTap: (subKw) {
+            StudyModeHelper.open(keyword: subKw, category: topicName);
+          },
+        ),
       );
     });
   }

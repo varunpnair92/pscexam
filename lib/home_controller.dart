@@ -24,6 +24,9 @@ class HomeController extends GetxController {
   var boosterSectionName = "Booster".obs; // 🎯 Dynamic
   var boosterOrientation = "collapse".obs;
   var extraDynamicCategories = <Map<String, dynamic>>[].obs; // 🎯 For unknown nodes
+  final RxnInt boosterOrder = RxnInt();
+  final RxnInt attemptOrder = RxnInt();
+  final RxnInt examOrder = RxnInt();
   var isLoading = true.obs;
 
   var liveExamsNode = {}.obs;
@@ -68,6 +71,87 @@ class HomeController extends GetxController {
     });
   }
 
+  static int? parseAppOrder(dynamic raw) {
+    if (raw == null) return null;
+    final s = raw.toString().trim();
+    if (s.isEmpty) return null;
+    return int.tryParse(s);
+  }
+
+  /// Sorts nodes by `app_order` ascending when any item specifies one;
+  /// preserves the original order when all items have null `app_order`.
+  static List<dynamic> sortByAppOrder(List<dynamic> items) {
+    if (items.length <= 1) return List<dynamic>.from(items);
+    final bool hasAnyOrder = items.any(
+      (e) => parseAppOrder(e is Map ? e['app_order'] : null) != null,
+    );
+    if (!hasAnyOrder) return List<dynamic>.from(items);
+    final indexed = items.asMap().entries.toList();
+    indexed.sort((a, b) {
+      final ao = parseAppOrder(a.value is Map ? a.value['app_order'] : null);
+      final bo = parseAppOrder(b.value is Map ? b.value['app_order'] : null);
+      if (ao != null && bo != null) {
+        final cmp = ao.compareTo(bo);
+        return cmp != 0 ? cmp : a.key.compareTo(b.key);
+      }
+      if (ao != null) return -1;
+      if (bo != null) return 1;
+      return a.key.compareTo(b.key);
+    });
+    return indexed.map((e) => e.value).toList();
+  }
+
+  static bool _isTruthy(dynamic v) =>
+      v == true || v == 'true' || v == 1 || v == '1';
+
+  static String _nodeKey(dynamic node) =>
+      (node is Map && node['id'] != null)
+          ? 'id:${node['id']}'
+          : 'name:${(node is Map ? node['name'] : '').toString().toLowerCase()}';
+
+  void _addExtraSectionFromNode(
+    Map<String, dynamic> node,
+    Set<String> handledKeys,
+  ) {
+    final key = _nodeKey(node);
+    if (handledKeys.contains(key)) return;
+    handledKeys.add(key);
+
+    final String orientation = (node['orientation'] ?? '').toString().trim().toLowerCase();
+    final List<dynamic> rawChildren = List.from(node['children'] ?? []);
+    final List<dynamic> items = rawChildren.isNotEmpty
+        ? sortByAppOrder(rawChildren)
+        : [node]; // Standalone/leaf node renders as a tappable card itself
+
+    extraDynamicCategories.add({
+      'id': node['id'],
+      'title': node['name'] ?? 'Extra',
+      'orientation': orientation.isNotEmpty ? orientation : 'horizontal',
+      'items': items,
+      'app_order': parseAppOrder(node['app_order']),
+    });
+  }
+
+  void _collectShowInAppNodes(
+    List<dynamic> nodes,
+    Set<String> handledKeys,
+  ) {
+    for (final raw in sortByAppOrder(nodes)) {
+      if (raw is! Map) continue;
+      final node = Map<String, dynamic>.from(raw);
+      final String upper = (node['name'] ?? '').toString().trim().toUpperCase();
+      if (upper == 'LIVEEXAM' || upper == 'LIVE EXAMS' || upper.contains('NEWS') || upper.contains('STORY')) {
+        continue;
+      }
+      if (_isTruthy(node['show_in_app'])) {
+        _addExtraSectionFromNode(node, handledKeys);
+      }
+      if (node['children'] is List && (node['children'] as List).isNotEmpty) {
+        _collectShowInAppNodes(node['children'] as List, handledKeys);
+      }
+    }
+  }
+
   String _lastParsedCourse = "";
 
   Future<void> fetchHomeData({bool force = false}) async {
@@ -93,79 +177,101 @@ class HomeController extends GetxController {
         final String selectedCourse = auth.selectedCourseName.value;
         final courseNode = findNodeByName(selectedCourse, data);
 
+        examCategories.clear();
+        attemptCategories.clear();
+        boosterTopics.clear();
+        studyTopics.clear();
+        extraDynamicCategories.clear();
+        boosterOrder.value = null;
+        attemptOrder.value = null;
+        examOrder.value = null;
+
+        final Set<String> handledKeys = <String>{};
+
         if (courseNode != null && courseNode['children'] != null) {
-          final List<dynamic> children = courseNode['children'];
+          final List<dynamic> children = sortByAppOrder(List.from(courseNode['children'] ?? []));
 
           // 🎯 2. MAP CHILDREN TO CATEGORIES
-          // Reset previous
-          examCategories.clear();
-          attemptCategories.clear();
-          boosterTopics.clear();
-          studyTopics.clear();
-          extraDynamicCategories.clear();
-
-          for (var child in children) {
-            final String cName = (child['name'] ?? "").toString().toUpperCase();
+          for (var rawChild in children) {
+            if (rawChild is! Map) continue;
+            final child = Map<String, dynamic>.from(rawChild);
+            final String cName = (child['name'] ?? "").toString().trim().toUpperCase();
             final String orientation = (child['orientation'] ?? "").toString().trim().toLowerCase();
+            final bool forceExtra = _isTruthy(child['show_in_app']) && cName != 'EXAM' && cName != 'EXAMS' && !cName.contains('GUI1') && !cName.contains('ATTEMPT') && !cName.contains('BOOSTER') && !cName.contains('STUDY');
 
-            if (cName.contains("EXAM")) {
-              examCategories.value = List.from(child['children'] ?? []);
+            if (!forceExtra && cName.contains("EXAM") && cName != "LIVEEXAM" && cName != "LIVE EXAMS") {
+              handledKeys.add(_nodeKey(child));
+              examCategories.value = sortByAppOrder(List.from(child['children'] ?? []));
               examSectionName.value = child['name'] ?? "Exam Categories";
+              examOrder.value = parseAppOrder(child['app_order']);
               if (orientation.isNotEmpty) examOrientation.value = orientation;
-            } else if (cName.contains("GUI1") || cName.contains("ATTEMPT")) {
-              attemptCategories.value = List.from(child['children'] ?? []);
+            } else if (!forceExtra && (cName.contains("GUI1") || cName.contains("ATTEMPT"))) {
+              handledKeys.add(_nodeKey(child));
+              attemptCategories.value = sortByAppOrder(List.from(child['children'] ?? []));
               attemptSectionName.value = child['name'] ?? "Attempts";
+              attemptOrder.value = parseAppOrder(child['app_order']);
               if (orientation.isNotEmpty) attemptOrientation.value = orientation;
-            } else if (cName.contains("BOOSTER")) {
-              boosterTopics.addAll(child['children'] ?? []);
+            } else if (!forceExtra && cName.contains("BOOSTER")) {
+              handledKeys.add(_nodeKey(child));
+              boosterTopics.addAll(sortByAppOrder(List.from(child['children'] ?? [])));
               boosterSectionName.value = child['name'] ?? "Booster";
+              boosterOrder.value = parseAppOrder(child['app_order']);
               if (orientation.isNotEmpty) boosterOrientation.value = orientation;
-            } else if (cName.contains("STUDY")) {
-              studyTopics.value = List.from(child['children'] ?? []);
+            } else if (!forceExtra && cName.contains("STUDY")) {
+              handledKeys.add(_nodeKey(child));
+              studyTopics.value = sortByAppOrder(List.from(child['children'] ?? []));
             } else if (cName.contains("NEWS") || cName.contains("NEWSFEEDER")) {
+              handledKeys.add(_nodeKey(child));
               _handleNewsNode(child);
             } else if (cName != "LIVEEXAM" && cName != "LIVE EXAMS" && !cName.contains("STORY")) {
-              // 🎯 Add any unhandled node as its own dynamic category
-              extraDynamicCategories.add({
-                'title': child['name'] ?? 'Extra',
-                'orientation': orientation.isNotEmpty ? orientation : 'horizontal',
-                'items': child['children'] ?? []
-              });
+              _addExtraSectionFromNode(child, handledKeys);
             }
           }
         } else {
           // ─── FALLBACK TO GLOBAL SEARCH (PREVIOUS LOGIC) ───
           final examNode = data.firstWhereOrNull((e) => e['name'] == 'EXAM');
           if (examNode != null) {
-            examCategories.value = List.from(examNode['children'] ?? []);
+            handledKeys.add(_nodeKey(examNode));
+            examCategories.value = sortByAppOrder(List.from(examNode['children'] ?? []));
+            examOrder.value = parseAppOrder(examNode['app_order']);
             final orient = (examNode['orientation'] ?? "").toString().trim().toLowerCase();
             if (orient.isNotEmpty) examOrientation.value = orient;
           }
 
           final gui1Node = data.firstWhereOrNull((e) => e['name'] == 'GUI1');
           if (gui1Node != null) {
-            attemptCategories.value = List.from(gui1Node['children'] ?? []);
+            handledKeys.add(_nodeKey(gui1Node));
+            attemptCategories.value = sortByAppOrder(List.from(gui1Node['children'] ?? []));
+            attemptOrder.value = parseAppOrder(gui1Node['app_order']);
             final orient = (gui1Node['orientation'] ?? "").toString().trim().toLowerCase();
             if (orient.isNotEmpty) attemptOrientation.value = orient;
           }
 
           final boosterNode = findNodeByName('booster', data);
           if (boosterNode != null) {
-            boosterTopics.addAll(boosterNode['children'] ?? []);
+            handledKeys.add(_nodeKey(boosterNode));
+            boosterTopics.addAll(sortByAppOrder(List.from(boosterNode['children'] ?? [])));
+            boosterOrder.value = parseAppOrder(boosterNode['app_order']);
             final orient = (boosterNode['orientation'] ?? "").toString().trim().toLowerCase();
             if (orient.isNotEmpty) boosterOrientation.value = orient;
           }
 
           final newsNode = findNodeByName('NEWS', data);
-          if (newsNode != null) _handleNewsNode(newsNode);
+          if (newsNode != null) {
+            handledKeys.add(_nodeKey(newsNode));
+            _handleNewsNode(newsNode);
+          }
 
           final studyRoot = data.firstWhereOrNull((e) => e['name'] != 'EXAM');
-          if (studyRoot != null) studyTopics.value = List.from(studyRoot['children'] ?? []);
+          if (studyRoot != null) {
+            studyTopics.value = sortByAppOrder(List.from(studyRoot['children'] ?? []));
+          }
 
           // 🎯 Fallback: find any node that wasn't mapped and add it to extra dynamic categories
-          for (var child in data) {
-            final String cName = (child['name'] ?? "").toString().toUpperCase();
-            final String orientation = (child['orientation'] ?? "").toString().trim().toLowerCase();
+          for (var rawChild in sortByAppOrder(data)) {
+            if (rawChild is! Map) continue;
+            final child = Map<String, dynamic>.from(rawChild);
+            final String cName = (child['name'] ?? "").toString().trim().toUpperCase();
             if (!cName.contains("EXAM") && 
                 !cName.contains("GUI1") && 
                 !cName.contains("ATTEMPT") && 
@@ -176,14 +282,21 @@ class HomeController extends GetxController {
                 !cName.contains("STORY") &&
                 cName != "LIVEEXAM" && 
                 cName != "LIVE EXAMS") {
-              extraDynamicCategories.add({
-                'title': child['name'] ?? 'Extra',
-                'orientation': orientation.isNotEmpty ? orientation : 'horizontal',
-                'items': child['children'] ?? []
-              });
+              _addExtraSectionFromNode(child, handledKeys);
             }
           }
         }
+
+        // 🎯 Always surface any root or nested node explicitly marked `show_in_app`
+        // (for instance a newly added standalone root node like `mock`)
+        _collectShowInAppNodes(data, handledKeys);
+
+        // Sort extra dynamic sections by optional `app_order` while preserving default order when blank
+        final sortedExtras = sortByAppOrder(extraDynamicCategories.toList());
+        extraDynamicCategories.value = sortedExtras
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+
         _lastParsedCourse = currentCourse;
       }
     } catch (e) {
@@ -335,10 +448,26 @@ class HomeController extends GetxController {
       return;
     }
 
-    if (nav == 'dynamicExamList' && url.isNotEmpty) {
+    if ((nav == 'dynamicExamList' || nav == '/dynamicExamList') && url.isNotEmpty) {
       Get.toNamed('/dynamicExamList', arguments: {
         'endpoint': url,
         'title': item['name'] ?? '',
+      });
+      return;
+    }
+
+    if (nav == 'studyMode' || nav == '/studyMode') {
+      List<String> keywords = [];
+      if (item['keywords'] != null) {
+        keywords = List<String>.from(item['keywords']);
+      } else if (item['keyword'] != null && item['keyword'].toString().trim().isNotEmpty) {
+        keywords = [item['keyword'].toString().trim()];
+      }
+      final String kw = keywords.isNotEmpty ? keywords.last.trim() : name;
+      Get.toNamed('/studyMode', arguments: {
+        'keyword': kw,
+        'keywords': keywords,
+        'title': name,
       });
       return;
     }
@@ -423,9 +552,14 @@ class HomeController extends GetxController {
         'keyword': item['keyword'] ?? item['name'] ?? '',
         'title': item['name'] ?? '',
       });
-    } else if (nav == 'dynamicExamList' && url.isNotEmpty) {
+    } else if ((nav == 'dynamicExamList' || nav == '/dynamicExamList') && url.isNotEmpty) {
       Get.toNamed('/dynamicExamList', arguments: {
         'endpoint': url,
+        'title': item['name'] ?? '',
+      });
+    } else if (nav == 'studyMode' || nav == '/studyMode') {
+      Get.toNamed('/studyMode', arguments: {
+        'keyword': item['keyword'] ?? item['name'] ?? '',
         'title': item['name'] ?? '',
       });
     } else if (nav == 'examstorypage' && url.isNotEmpty) {

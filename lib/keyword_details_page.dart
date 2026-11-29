@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'keyword_details_controller.dart';
 import 'math_formula.dart';
+import 'study_mode_page.dart';
 
 class KeywordDetailsPage extends StatelessWidget {
   final KeywordDetailsController ctrl = Get.put(KeywordDetailsController());
@@ -31,6 +32,23 @@ class KeywordDetailsPage extends StatelessWidget {
         )),
         centerTitle: true,
         actions: [
+          Obx(() {
+            if (ctrl.currentKeyword.value.trim().isEmpty) {
+              return const SizedBox.shrink();
+            }
+            return IconButton(
+              icon: const Icon(Icons.auto_stories_rounded, color: _green1),
+              tooltip: "Open Study Mode",
+              onPressed: () {
+                StudyModeHelper.open(
+                  keyword: ctrl.currentKeyword.value.trim(),
+                  description: ctrl.keywordData['description']?.toString(),
+                  summary: ctrl.keywordData['summary']?.toString(),
+                  point: ctrl.keywordData['point']?.toString(),
+                );
+              },
+            );
+          }),
           IconButton(
             icon: const Icon(Icons.hub_rounded, color: _green1),
             tooltip: "Graph View Visualizer",

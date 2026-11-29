@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:get/get.dart';
 import 'app_config.dart';
 import 'summary_card_model.dart';
+import 'study_mode_page.dart';
 
 class KeywordSummaryCapsule {
   final int kid;
@@ -125,14 +126,55 @@ class KeywordSummaryKnowledgeCapsulePage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Heading
-                  Text(
-                    capsule.keyword,
-                    style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.indigo.shade900,
-                    ),
+                  // Heading + Study Mode Action
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          capsule.keyword,
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.indigo.shade900,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () {
+                          StudyModeHelper.open(
+                            keyword: capsule.keyword,
+                            kid: capsule.kid > 0 ? capsule.kid : null,
+                            summary: capsule.summary,
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.indigo.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.indigo.withValues(alpha: 0.25)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.auto_stories_rounded, size: 15, color: Colors.indigo.shade800),
+                              const SizedBox(width: 5),
+                              Text(
+                                "Study Mode",
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.indigo.shade800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const Divider(height: 30, thickness: 1.5),
                   // Summary

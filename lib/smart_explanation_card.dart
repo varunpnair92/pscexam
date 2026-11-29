@@ -68,6 +68,16 @@ class SmartExplanationCard extends StatefulWidget {
     this.title,
   });
 
+  /// Public reusable classifier so Study Mode and Summary can share identical note classification.
+  static ClassifiedNotes classifyText(String rawText, {String topicTitle = 'Study Note'}) =>
+      _SmartExplanationCardState._classifyDescription(rawText, topicTitle: topicTitle);
+
+  static Color topicColor(String? category, String? keyword) =>
+      _SmartExplanationCardState._getTopicColor(category, keyword);
+
+  static IconData topicIcon(String? category, String? keyword) =>
+      _SmartExplanationCardState._getTopicIcon(category, keyword);
+
   @override
   State<SmartExplanationCard> createState() => _SmartExplanationCardState();
 }
@@ -312,49 +322,103 @@ class _SmartExplanationCardState extends State<SmartExplanationCard> {
                     _buildStudyPointsSection(notes.studyPoints, accentColor),
                   ],
 
-                  // ── Interactive Note Footer (Summary Page Link) ──
+                  // ── Interactive Note Footer (Study Mode & Summary Page Links) ──
                   const SizedBox(height: 12),
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () {
-                        Get.toNamed('/keywordSummary', arguments: {"keyword": topic});
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: accentColor.withValues(alpha: 0.06),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: accentColor.withValues(alpha: 0.16)),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(Icons.menu_book_rounded, size: 14, color: accentColor),
-                            const SizedBox(width: 6),
-                            Text(
-                              "കുറിപ്പ് • Note",
-                              style: TextStyle(
-                                color: accentColor,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.bold,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              final String kw = (widget.keyword != null && widget.keyword!.trim().isNotEmpty)
+                                  ? widget.keyword!.trim()
+                                  : topic;
+                              Get.toNamed('/studyMode', arguments: {
+                                'keyword': kw,
+                                'description': widget.description,
+                                'category': widget.category,
+                                'title': widget.title ?? topic,
+                              });
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    accentColor.withValues(alpha: 0.14),
+                                    accentColor.withValues(alpha: 0.06),
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: accentColor.withValues(alpha: 0.28)),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.auto_stories_rounded, size: 14, color: accentColor),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      "Study Mode",
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: accentColor,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const Spacer(),
-                            Text(
-                              "Open in Summary Page",
-                              style: TextStyle(
-                                color: accentColor,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Icon(Icons.arrow_forward_ios_rounded, size: 11, color: accentColor),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              Get.toNamed('/keywordSummary', arguments: {"keyword": topic});
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: accentColor.withValues(alpha: 0.06),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: accentColor.withValues(alpha: 0.16)),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.menu_book_rounded, size: 14, color: accentColor),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      "Summary Page",
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: accentColor,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Icon(Icons.arrow_forward_ios_rounded, size: 10, color: accentColor),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

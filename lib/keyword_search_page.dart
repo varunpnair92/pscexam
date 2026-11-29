@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'keyword_search_controller.dart';
 import 'math_formula.dart';
 import 'smart_explanation_card.dart';
+import 'study_mode_page.dart';
 
 class KeywordSearchPage extends StatelessWidget {
   final KeywordSearchController ctrl = Get.put(KeywordSearchController());
@@ -43,6 +44,21 @@ class KeywordSearchPage extends StatelessWidget {
         centerTitle: true,
         actions: [
           IconButton(
+            icon: const Icon(Icons.auto_stories_rounded, color: _green1),
+            tooltip: "Open Study Mode",
+            onPressed: () {
+              final kw = ctrl.selectedKeyword.value.isNotEmpty
+                  ? ctrl.selectedKeyword.value
+                  : (ctrl.keywordsList.isNotEmpty ? ctrl.keywordsList.first : "");
+              if (kw.isNotEmpty) {
+                StudyModeHelper.open(
+                  keyword: kw,
+                  keywords: ctrl.keywordsList.toList(),
+                );
+              }
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.hub_rounded, color: _green1),
             tooltip: "Open Graph View",
             onPressed: () {
@@ -67,6 +83,9 @@ class KeywordSearchPage extends StatelessWidget {
           
           Expanded(
             child: Obx(() {
+              if (ctrl.showStudyMode.value) {
+                return _buildStudyModeView();
+              }
               if (ctrl.showPoint.value) {
                 return _buildPointsView();
               }
@@ -292,6 +311,7 @@ class KeywordSearchPage extends StatelessWidget {
   Widget _showPointCheckbox() {
     return Obx(() {
       final isChecked = ctrl.showPoint.value;
+      final isStudyMode = ctrl.showStudyMode.value;
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
         child: Row(
@@ -325,6 +345,40 @@ class KeywordSearchPage extends StatelessWidget {
                 ),
               ),
             ),
+            const SizedBox(width: 12),
+            InkWell(
+              onTap: () => ctrl.toggleShowStudyMode(!isStudyMode),
+              borderRadius: BorderRadius.circular(18),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                decoration: BoxDecoration(
+                  color: isStudyMode ? _green1 : _green1.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: _green1.withValues(alpha: isStudyMode ? 1.0 : 0.35),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.auto_stories_rounded,
+                      size: 14,
+                      color: isStudyMode ? Colors.white : _green1,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      "Study Mode",
+                      style: TextStyle(
+                        color: isStudyMode ? Colors.white : _green1,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             const Spacer(),
             if (isChecked && ctrl.pointsList.isNotEmpty)
               Container(
@@ -346,6 +400,55 @@ class KeywordSearchPage extends StatelessWidget {
         ),
       );
     });
+  }
+
+  Widget _buildStudyModeView() {
+    if (ctrl.isStudyModeLoading.value && ctrl.studyModeItems.isEmpty) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(color: _green1),
+            SizedBox(height: 14),
+            Text(
+              "Loading Study Mode (Description + Summary)...",
+              style: TextStyle(color: _textMid, fontSize: 14),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (ctrl.studyModeItems.isEmpty) {
+      return Center(
+        child: Text(
+          "Search a keyword above to view classified Description & Summary.",
+          style: TextStyle(color: _textMid.withOpacity(0.8), fontSize: 14),
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      itemCount: ctrl.studyModeItems.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 20),
+      itemBuilder: (context, index) {
+        final item = ctrl.studyModeItems[index];
+        return ClassifiedStudyContentWidget(
+          keyword: (item['keyword'] ?? '').toString(),
+          description: (item['description'] ?? '').toString(),
+          summary: (item['summary'] ?? '').toString(),
+          summaryLines: List<String>.from(item['summaryLines'] ?? const []),
+          pointByPoint: List<dynamic>.from(item['pointByPoint'] ?? const []),
+          point: item['point']?.toString(),
+          isLoading: ctrl.isStudyModeLoading.value,
+          onKeywordTap: (subKw) {
+            StudyModeHelper.open(keyword: subKw);
+          },
+        );
+      },
+    );
   }
 
   Widget _buildPointsView() {
@@ -692,15 +795,61 @@ class _SearchResultCardState extends State<SearchResultCard> {
             
             const SizedBox(height: 16),
 
-            // ── Keywords/Hashtags ──
-            if (keywords.isNotEmpty) ...[
-              const Text("Related Topics", style: TextStyle(color: _textMid, fontSize: 11, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: keywords.map((kw) => _hashtag(kw)).toList(),
+            // ── Keywords/Hashtags + Direct Study Mode Button ──
+            if (keywords.isNotEmpty || (description.isNotEmpty && description.toLowerCase() != "null")) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text("Related Topics", style: TextStyle(color: _textMid, fontSize: 11, fontWeight: FontWeight.bold)),
+                  InkWell(
+                    onTap: () {
+                      final String targetKw = keywords.isNotEmpty
+                          ? keywords.first
+                          : (q["category"]?.toString().trim().isNotEmpty == true
+                              ? q["category"].toString().trim()
+                              : answer);
+                      StudyModeHelper.open(
+                        keyword: targetKw,
+                        keywords: keywords,
+                        description: description,
+                        category: q["category"]?.toString(),
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: _green1.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: _green1.withValues(alpha: 0.25)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.auto_stories_rounded, size: 12, color: _green1),
+                          SizedBox(width: 4),
+                          Text(
+                            "Study Mode",
+                            style: TextStyle(
+                              color: _green1,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
+              if (keywords.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: keywords.map((kw) => _hashtag(kw)).toList(),
+                ),
+              ],
             ],
           ],
         ),

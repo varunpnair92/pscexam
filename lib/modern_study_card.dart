@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'auth_controller.dart';
 import 'math_formula.dart';
 import 'smart_explanation_card.dart';
+import 'study_mode_page.dart';
 
 class ModernStudyCard extends StatefulWidget {
   final Map<String, dynamic> q;
@@ -178,6 +179,58 @@ class _ModernStudyCardState extends State<ModernStudyCard> {
                       title: "Note",
                     ),
                   ],
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: InkWell(
+                      onTap: () {
+                        final rawKws = widget.q["keywords"];
+                        final List<String> kws = rawKws is List
+                            ? rawKws.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList()
+                            : <String>[];
+                        final String kw = (widget.q["keyword"] ??
+                                widget.q["master_keyword"] ??
+                                (kws.isNotEmpty ? kws.first : null) ??
+                                widget.q["category"] ??
+                                answer)
+                            .toString()
+                            .trim();
+                        StudyModeHelper.open(
+                          keyword: kw,
+                          keywords: kws,
+                          description: note,
+                          category: widget.q["category"]?.toString(),
+                          title: kw,
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1B8A4E).withValues(alpha: 0.09),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: const Color(0xFF1B8A4E).withValues(alpha: 0.25),
+                          ),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.auto_stories_rounded, size: 14, color: Color(0xFF1B8A4E)),
+                            SizedBox(width: 5),
+                            Text(
+                              "Open in Study Mode",
+                              style: TextStyle(
+                                color: Color(0xFF1B8A4E),
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),

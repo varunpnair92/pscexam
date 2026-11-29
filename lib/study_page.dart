@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'study_controller.dart';
 import 'modern_study_card.dart';
-import 'smart_explanation_card.dart';
+import 'study_mode_page.dart';
 import 'auth_controller.dart';
 import 'ui_utils.dart';
 import 'app_theme.dart';
@@ -28,6 +28,25 @@ class StudyPage extends StatelessWidget {
                 AppTheme.buildPremiumAppBar(
                   title: controller.keys.isNotEmpty ? controller.keys.last : "Study",
                   onBack: controller.keys.length > 1 ? controller.goBack : null,
+                  actions: [
+                    if (controller.keys.isNotEmpty)
+                      IconButton(
+                        icon: const Icon(Icons.auto_stories_rounded, color: AppTheme.primary),
+                        tooltip: "Open Study Mode",
+                        onPressed: () {
+                          final topic = controller.keys.last;
+                          StudyModeHelper.open(
+                            keyword: topic,
+                            description: controller.description.value,
+                            summary: controller.summary.value,
+                            summaryLines: controller.summaryLines.toList(),
+                            pointByPoint: controller.pointByPointList.toList(),
+                            point: controller.point.value,
+                            title: topic,
+                          );
+                        },
+                      ),
+                  ],
                 ),
 
                 Expanded(
@@ -95,8 +114,14 @@ class StudyPage extends StatelessWidget {
 
   Widget _buildDescriptionTab(StudyController controller, Color primary, Color lightBg) {
     return Obx(() {
-      final pages = controller.descriptionPages;
-      if (pages.isEmpty) {
+      final topicName = controller.keys.isNotEmpty ? controller.keys.last : "Note";
+      final bool hasAnyNote = controller.description.value.isNotEmpty ||
+          controller.summary.value.isNotEmpty ||
+          controller.summaryLines.isNotEmpty ||
+          controller.pointByPointList.isNotEmpty ||
+          controller.point.value.isNotEmpty;
+
+      if (!controller.isNoteLoading.value && !hasAnyNote) {
         return Center(
           child: Padding(
             padding: const EdgeInsets.all(24.0),
@@ -123,52 +148,22 @@ class StudyPage extends StatelessWidget {
         );
       }
 
-      final topicName = controller.keys.isNotEmpty ? controller.keys.last : "Note";
-
-      return Column(
-        children: [
-          Expanded(
-            child: PageView.builder(
-              itemCount: pages.length,
-              onPageChanged: (i) => controller.currentPage.value = i,
-              itemBuilder: (_, i) {
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    child: SmartExplanationCard(
-                      description: pages[i],
-                      keyword: topicName,
-                      category: topicName,
-                      title: "Note",
-                      initiallyExpanded: true,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          // Page Indicator (shown only if multiple pages exist)
-          if (pages.length > 1)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(pages.length, (index) {
-                  return Obx(() => AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        height: 6,
-                        width: controller.currentPage.value == index ? 24 : 6,
-                        decoration: BoxDecoration(
-                          color: controller.currentPage.value == index ? primary : Colors.white.withOpacity(0.5),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ));
-                }),
-              ),
-            ),
-        ],
+      return SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        child: ClassifiedStudyContentWidget(
+          keyword: topicName,
+          description: controller.description.value,
+          summary: controller.summary.value,
+          summaryLines: List<String>.from(controller.summaryLines),
+          pointByPoint: List<dynamic>.from(controller.pointByPointList),
+          point: controller.point.value,
+          category: topicName,
+          isLoading: controller.isNoteLoading.value,
+          onKeywordTap: (subKw) {
+            StudyModeHelper.open(keyword: subKw, category: topicName);
+          },
+        ),
       );
     });
   }

@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'master_keyword_navigation_controller.dart';
 import 'app_theme.dart';
 import 'ui_utils.dart';
+import 'study_mode_page.dart';
 
 class MasterKeywordNavigationPage extends StatelessWidget {
   const MasterKeywordNavigationPage({super.key});
@@ -25,6 +26,14 @@ class MasterKeywordNavigationPage extends StatelessWidget {
                   title: controller.parentTitle.value,
                   onBack: () => controller.goBack(),
                   actions: [
+                    if (controller.currentKeyword.value.isNotEmpty)
+                      IconButton(
+                        icon: const Icon(Icons.auto_stories_rounded, color: AppTheme.primary),
+                        tooltip: "Open Study Mode",
+                        onPressed: () {
+                          StudyModeHelper.open(keyword: controller.currentKeyword.value);
+                        },
+                      ),
                     if (controller.breadcrumbs.isNotEmpty ||
                         controller.currentKeyword.value.isNotEmpty)
                       IconButton(

@@ -34,6 +34,11 @@ class StudyController extends GetxController {
 
   var questions = [].obs;
   var description = "".obs;
+  var summary = "".obs;
+  var summaryLines = <String>[].obs;
+  var pointByPointList = <dynamic>[].obs;
+  var point = "".obs;
+  var isNoteLoading = false.obs;
 
   /// 🔥 NEW
   var descriptionPages = <String>[].obs;
@@ -435,34 +440,85 @@ class StudyController extends GetxController {
     }
   }
 
-  /// DESCRIPTION
+  /// DESCRIPTION + CLASSIFIED SUMMARY (for Study Mode Note tab)
   Future<void> fetchKeywordDescription(String keyword) async {
+    final cleanKw = keyword.trim();
+    if (cleanKw.isEmpty) return;
+
+    isNoteLoading.value = true;
+    description.value = "";
+    summary.value = "";
+    summaryLines.clear();
+    pointByPointList.clear();
+    point.value = "";
+    descriptionPages.clear();
+
+    String cleanText(String raw) => raw
+        .replaceAll(RegExp(r'\[citation:\s*\d+\]', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\[citation:[^\]]+\]', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\[\d+\]'), '')
+        .trim();
+
     try {
-      final res = await http.get(
-        Uri.parse("${AppConfig.keywordDesc}$keyword/"),
-      );
+      // 1. Primary: fetch combined Description + Classified Summary
+      try {
+        final sumUri = Uri.parse(AppConfig.keywordSearchSummary)
+            .replace(queryParameters: {'keyword': cleanKw});
+        final sumRes = await http.get(sumUri).timeout(const Duration(seconds: 8));
+        if (sumRes.statusCode == 200) {
+          final sumData = jsonDecode(utf8.decode(sumRes.bodyBytes));
+          if (sumData is Map) {
+            final d = cleanText((sumData['description'] ?? '').toString());
+            if (d.isNotEmpty && d.toLowerCase() != 'null') {
+              description.value = d;
+            }
+            final s = (sumData['summary'] ?? '').toString().trim();
+            if (s.isNotEmpty && s.toLowerCase() != 'null') {
+              summary.value = s;
+            }
+            final pt = (sumData['point'] ?? '').toString().trim();
+            if (pt.isNotEmpty && pt.toLowerCase() != 'null') {
+              point.value = pt;
+            }
+            if (sumData['summary_lines'] is List) {
+              summaryLines.assignAll(
+                (sumData['summary_lines'] as List).map((e) => e.toString()),
+              );
+            }
+            if (sumData['point_by_point'] is List) {
+              pointByPointList.assignAll(sumData['point_by_point'] as List);
+            }
+          }
+        }
+      } catch (_) {}
 
-      if (res.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(res.bodyBytes));
-
-        String rawDesc = (data["note"] ?? data["notes"] ?? data["description"] ?? "").toString();
-        rawDesc = rawDesc
-            .replaceAll(RegExp(r'\[citation:\s*\d+\]', caseSensitive: false), '')
-            .replaceAll(RegExp(r'\[citation:[^\]]+\]', caseSensitive: false), '')
-            .replaceAll(RegExp(r'\[\d+\]'), '')
-            .trim();
-
-        description.value = rawDesc;
-
-        /// 🔥 SPLIT HERE
-        descriptionPages.value = splitDescription(description.value);
-
-        currentPage.value = 0;
-      } else {
-        description.value = "No note available";
+      // 2. Fallback: fetch legacy kbkeyword/ if description is still empty
+      if (description.value.isEmpty) {
+        final res = await http.get(
+          Uri.parse("${AppConfig.keywordDesc}${Uri.encodeComponent(cleanKw)}/"),
+        );
+        if (res.statusCode == 200) {
+          final data = jsonDecode(utf8.decode(res.bodyBytes));
+          final rawDesc = (data["note"] ?? data["notes"] ?? data["description"] ?? "").toString();
+          final cleaned = cleanText(rawDesc);
+          if (cleaned.isNotEmpty && cleaned.toLowerCase() != 'null') {
+            description.value = cleaned;
+          }
+        }
       }
+
+      if (description.value.isNotEmpty) {
+        descriptionPages.value = splitDescription(description.value);
+      } else {
+        descriptionPages.clear();
+      }
+      currentPage.value = 0;
     } catch (e) {
-      description.value = "Failed to load note";
+      if (description.value.isEmpty) {
+        description.value = "";
+      }
+    } finally {
+      isNoteLoading.value = false;
     }
   }
 

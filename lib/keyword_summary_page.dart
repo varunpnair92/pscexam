@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'app_config.dart';
 import 'keyword_summary_controller.dart';
 import 'summary_card_model.dart';
+import 'smart_explanation_card.dart';
+import 'study_mode_page.dart';
 
 class KeywordSummaryPage extends StatefulWidget {
   const KeywordSummaryPage({super.key});
@@ -20,6 +22,7 @@ class _KeywordSummaryPageState extends State<KeywordSummaryPage> {
 
   int _selectedCategoryIndex = -1; // -1 = All
   final Set<int> _collapsedCardIndices = {};
+  bool _isStudyMode = false;
 
   // ─── Theme Palette ──────────────────────────────────────────
   static const _bg = Color(0xFFF4FBF4);            // off-white background
@@ -245,10 +248,47 @@ class _KeywordSummaryPageState extends State<KeywordSummaryPage> {
                   ctrl.summaryLines.isNotEmpty ||
                   ctrl.summary.value.isNotEmpty;
               if (!hasContent) return const SizedBox.shrink();
-              return IconButton(
-                icon: const Icon(Icons.copy_rounded, color: _green1, size: 20),
-                tooltip: "Copy Summary",
-                onPressed: _copyToClipboard,
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () => setState(() => _isStudyMode = !_isStudyMode),
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(vertical: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: _isStudyMode ? _green1 : _green1.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: _green1.withValues(alpha: 0.35)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.auto_stories_rounded,
+                            size: 14,
+                            color: _isStudyMode ? Colors.white : _green1,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Study Mode',
+                            style: TextStyle(
+                              color: _isStudyMode ? Colors.white : _green1,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.copy_rounded, color: _green1, size: 20),
+                    tooltip: "Copy Summary",
+                    onPressed: _copyToClipboard,
+                  ),
+                ],
               );
             }),
           ],
@@ -417,27 +457,38 @@ class _KeywordSummaryPageState extends State<KeywordSummaryPage> {
 
           const SizedBox(height: 14),
 
-          // ── Description Card (Keywordsdescription) ──
-          if (ctrl.description.value.isNotEmpty) ...[
-            _buildDescriptionCard(),
-            const SizedBox(height: 16),
-          ],
+          if (_isStudyMode) ...[
+            ClassifiedStudyContentWidget(
+              keyword: ctrl.currentKeyword.value,
+              description: ctrl.description.value,
+              summary: ctrl.summary.value,
+              summaryLines: List<String>.from(ctrl.summaryLines),
+              pointByPoint: List<dynamic>.from(ctrl.pointByPointList),
+              onKeywordTap: (subKw) => ctrl.fetchSummary(subKw),
+            ),
+          ] else ...[
+            // ── Description Card (Keywordsdescription) ──
+            if (ctrl.description.value.isNotEmpty) ...[
+              _buildDescriptionCard(),
+              const SizedBox(height: 16),
+            ],
 
-          // ── Summary Cards (Enclosed in # to #) or Legacy Points ──
-          if (ctrl.summaryCards.isNotEmpty) ...[
-            _buildCategoryFilterBar(),
-            const SizedBox(height: 14),
-            _buildSummaryCardsSection(),
-          ] else if (ctrl.summaryLines.isNotEmpty) ...[
-            _buildSummaryPointsSection(),
-          ] else if (ctrl.summary.value.isNotEmpty) ...[
-            _buildRawSummaryCard(),
-          ],
+            // ── Summary Cards (Enclosed in # to #) or Legacy Points ──
+            if (ctrl.summaryCards.isNotEmpty) ...[
+              _buildCategoryFilterBar(),
+              const SizedBox(height: 14),
+              _buildSummaryCardsSection(),
+            ] else if (ctrl.summaryLines.isNotEmpty) ...[
+              _buildSummaryPointsSection(),
+            ] else if (ctrl.summary.value.isNotEmpty) ...[
+              _buildRawSummaryCard(),
+            ],
 
-          // ── Legacy Children fallback (if ever returned) ──
-          if (ctrl.childrenList.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            _buildLegacyChildrenSection(),
+            // ── Legacy Children fallback (if ever returned) ──
+            if (ctrl.childrenList.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _buildLegacyChildrenSection(),
+            ],
           ],
         ],
       ),
@@ -550,63 +601,47 @@ class _KeywordSummaryPageState extends State<KeywordSummaryPage> {
   }
 
   Widget _buildDescriptionCard() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            const Color(0xFFE8F5E9).withValues(alpha: 0.8),
-            Colors.white,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SmartExplanationCard(
+          description: ctrl.description.value,
+          keyword: ctrl.currentKeyword.value,
+          title: 'വിവരണം • Description',
+          initiallyExpanded: true,
         ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _green1.withValues(alpha: 0.2), width: 1.2),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: _green1,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(Icons.auto_stories_rounded, color: Colors.white, size: 16),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: InkWell(
+            onTap: () => setState(() => _isStudyMode = true),
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: _green1.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _green1.withValues(alpha: 0.25)),
               ),
-              const SizedBox(width: 10),
-              const Text(
-                "വിവരണം (Description)",
-                style: TextStyle(
-                  color: _textDark,
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.auto_stories_rounded, size: 14, color: _green1),
+                  SizedBox(width: 6),
+                  Text(
+                    'Combine Description + Summary in Study Mode',
+                    style: TextStyle(
+                      color: _green1,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SelectableText(
-            ctrl.description.value,
-            style: const TextStyle(
-              color: _textDark,
-              fontSize: 15,
-              height: 1.6,
-              fontWeight: FontWeight.w500,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -1898,6 +1933,28 @@ class _StudyNoteSheetWidgetState extends State<_StudyNoteSheetWidget> {
                             ],
                           ),
                         ],
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        StudyModeHelper.open(
+                          keyword: widget.keyword,
+                          kid: keywordId > 0 ? keywordId : null,
+                          description: description,
+                          summary: summary,
+                          summaryLines: summaryLines,
+                          category: widget.categoryTitle,
+                        );
+                      },
+                      icon: const Icon(Icons.auto_stories_rounded, color: _green1, size: 16),
+                      label: const Text(
+                        "Study Mode",
+                        style: TextStyle(
+                          color: _green1,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                     IconButton(

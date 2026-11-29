@@ -7,6 +7,7 @@ import 'auth_controller.dart';
 import 'study_controller.dart';
 import 'test_controller.dart';
 import 'story_controller.dart';
+import 'home_controller.dart';
 import 'exam_model.dart';
 
 class DynamicMenuController extends GetxController {
@@ -39,7 +40,7 @@ class DynamicMenuController extends GetxController {
     if (currentUrl.isNotEmpty) {
       fetchData(currentUrl);
     } else if (initialItems != null) {
-      items.value = initialItems;
+      items.value = HomeController.sortByAppOrder(List.from(initialItems));
     }
     super.onInit();
   }
@@ -51,7 +52,7 @@ class DynamicMenuController extends GetxController {
       final data = jsonDecode(res.body);
       
       if (data is List) {
-        items.value = data;
+        items.value = HomeController.sortByAppOrder(data);
       } else if (data is Map) {
         // Automatically redirect to KeywordSummaryPage if the API returns a keyword summary response or missing parameter error
         bool isSummary = data.containsKey('type') && (data['type'] == 'parent' || data['type'] == 'child') || data.containsKey('summary');
@@ -64,9 +65,9 @@ class DynamicMenuController extends GetxController {
         }
 
         if (data.containsKey('data') && data['data'] is List) {
-          items.value = data['data'];
+          items.value = HomeController.sortByAppOrder(data['data']);
         } else if (data.containsKey('children') && data['children'] is List) {
-          items.value = data['children'];
+          items.value = HomeController.sortByAppOrder(data['children']);
         } else {
           items.value = [];
         }
