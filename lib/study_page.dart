@@ -334,7 +334,29 @@ class StudyPage extends StatelessWidget {
         // ─── GRID BODY ───
         Expanded(
           child: controller.items.isEmpty
-              ? Center(child: CircularProgressIndicator(color: primary))
+              ? (controller.isLoading.value
+                  ? Center(child: CircularProgressIndicator(color: primary))
+                  : Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.lock_clock_outlined, size: 48, color: Colors.grey.shade400),
+                          const SizedBox(height: 12),
+                          Text(
+                            "No study topics available for ${AuthController.instance.selectedCourseName.value}",
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.grey.shade700, fontSize: 15, fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            "Ensure your plan has access or remove Visible To restrictions on this course's STUDY node.",
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ))
               : controller.displayedItems.isEmpty
                   ? const Center(child: Text("No topics found", style: TextStyle(color: Colors.grey)))
                   : GridView.builder(

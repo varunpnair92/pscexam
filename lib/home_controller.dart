@@ -101,13 +101,17 @@ class HomeController extends GetxController {
     return indexed.map((e) => e.value).toList();
   }
 
-  static bool _isTruthy(dynamic v) =>
+  static bool isTruthy(dynamic v) =>
       v == true || v == 'true' || v == 1 || v == '1';
 
-  static String _nodeKey(dynamic node) =>
+  static bool _isTruthy(dynamic v) => isTruthy(v);
+
+  static String nodeKey(dynamic node) =>
       (node is Map && node['id'] != null)
           ? 'id:${node['id']}'
           : 'name:${(node is Map ? node['name'] : '').toString().toLowerCase()}';
+
+  static String _nodeKey(dynamic node) => nodeKey(node);
 
   void _addExtraSectionFromNode(
     Map<String, dynamic> node,

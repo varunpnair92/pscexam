@@ -51,6 +51,7 @@ class StudyController extends GetxController {
 
   var isDirectLoad = false.obs;
   var initialTab = 0.obs;
+  var isLoading = true.obs;
 
   @override
   void onInit() {
@@ -135,102 +136,132 @@ class StudyController extends GetxController {
     return pages;
   }
 
-  /// 🔍 RECURSIVE SEARCH FOR ANY NODE BY NAME
-  Map<String, dynamic>? _findNodeByName(String name, List list) {
-    for (var item in list) {
-      if (item is Map) {
-        String itemName = (item['name'] ?? "").toString().toUpperCase();
-        if (itemName == name.toUpperCase() || itemName.contains(name.toUpperCase())) {
-          return Map<String, dynamic>.from(item);
+  /// Recursively searches for a real STUDY container node.
+  /// Prefers exact name "STUDY" with non-empty children so leaf nodes like "MasterStudy" are skipped.
+  Map<String, dynamic>? _findStudyNode(List list) {
+    Map<String, dynamic>? containsWithChildren;
+    Map<String, dynamic>? exactEmpty;
+
+    void walk(List nodes) {
+      for (final item in nodes) {
+        if (item is! Map) continue;
+        final String upper = (item['name'] ?? '').toString().trim().toUpperCase();
+        final bool hasChildren = item['children'] is List && (item['children'] as List).isNotEmpty;
+
+        if (upper == 'STUDY' && hasChildren) {
+          containsWithChildren ??= Map<String, dynamic>.from(item);
+          if ((containsWithChildren!['name'] ?? '').toString().trim().toUpperCase() != 'STUDY') {
+            containsWithChildren = Map<String, dynamic>.from(item);
+          }
+          return;
         }
-        if (item['children'] != null && item['children'] is List) {
-          final found = _findNodeByName(name, item['children']);
-          if (found != null) return found;
+        if (upper == 'STUDY' && !hasChildren) {
+          exactEmpty ??= Map<String, dynamic>.from(item);
+        } else if (upper.contains('STUDY') && hasChildren) {
+          containsWithChildren ??= Map<String, dynamic>.from(item);
+        }
+
+        if (item['children'] is List && (item['children'] as List).isNotEmpty) {
+          walk(item['children'] as List);
         }
       }
     }
-    return null;
+
+    // First pass: exact "STUDY" with children
+    Map<String, dynamic>? findExactWithChildren(List nodes) {
+      for (final item in nodes) {
+        if (item is! Map) continue;
+        final String upper = (item['name'] ?? '').toString().trim().toUpperCase();
+        final bool hasChildren = item['children'] is List && (item['children'] as List).isNotEmpty;
+        if (upper == 'STUDY' && hasChildren) {
+          return Map<String, dynamic>.from(item);
+        }
+        if (hasChildren) {
+          final found = findExactWithChildren(item['children'] as List);
+          if (found != null) return found;
+        }
+      }
+      return null;
+    }
+
+    final exact = findExactWithChildren(list);
+    if (exact != null) return exact;
+
+    walk(list);
+    return containsWithChildren ?? exactEmpty;
   }
 
   /// LOAD TREE
   Future<void> fetchTree({bool force = false}) async {
-    await TreeService.instance.fetchTree(force: force);
-    final data = TreeService.instance.fullTree;
+    isLoading.value = true;
+    try {
+      await TreeService.instance.fetchTree(force: force);
+      final data = TreeService.instance.fullTree;
 
-    fullTree.value = data;
+      fullTree.value = data;
 
-    // 🎯 DYNAMIC ENTRY POINT
-    final auth = AuthController.instance;
-    final String selectedName = auth.selectedCourseName.value;
-    
-    var rootNode = data.firstWhere(
-      (e) => e["name"] == selectedName,
-      orElse: () => null,
-    );
-
-    // Fallback to LDC if selected course not found in tree
-    if (rootNode == null && selectedName != "LDC") {
-       rootNode = data.firstWhere(
-        (e) => e["name"] == "LDC",
+      // 🎯 DYNAMIC ENTRY POINT
+      final auth = AuthController.instance;
+      final String selectedName = auth.selectedCourseName.value;
+      
+      var rootNode = data.firstWhere(
+        (e) => e["name"] == selectedName,
         orElse: () => null,
       );
-    }
 
-    dynamic studyNode;
+      // Fallback to LDC if selected course not found in tree
+      if (rootNode == null && selectedName != "LDC") {
+         rootNode = data.firstWhere(
+          (e) => e["name"] == "LDC",
+          orElse: () => null,
+        );
+      }
 
-    if (rootNode != null && rootNode["children"] != null) {
-      // 1. Look for "STUDY" child under selected course first
-      studyNode = (rootNode["children"] as List).firstWhereOrNull(
-        (c) => (c["name"] ?? "").toString().toUpperCase().contains("STUDY"),
-      );
-    }
+      Map<String, dynamic>? studyNode;
 
-    // 2. Global search for any node containing "STUDY" if not found under rootNode
-    studyNode ??= _findNodeByName("STUDY", data);
+      if (rootNode != null && rootNode["children"] is List) {
+        // 1. Look for "STUDY" strictly inside the selected course's hierarchy
+        // (never pull another course's STUDY node like LGS -> GK into LDC).
+        studyNode = _findStudyNode(rootNode["children"] as List);
+      } else if (rootNode == null) {
+        // 2. Global search only if the selected course node wasn't found at root level
+        studyNode = _findStudyNode(data);
+      }
 
-    List<dynamic> children = [];
-    String topTitle = selectedName;
+      List<dynamic> children = [];
+      String topTitle = "Study";
 
-    if (studyNode != null && studyNode["children"] != null && (studyNode["children"] as List).isNotEmpty) {
-      children = List<dynamic>.from(studyNode["children"]);
-      topTitle = (studyNode["name"] ?? "Study").toString();
-    } else if (rootNode != null && rootNode["children"] != null) {
-      // 3. Fallback to rootNode children BUT filter out non-study feature nodes (EXAM, NEWS, BOOSTER, STORY, LIVEEXAM)
-      final allChildren = List<dynamic>.from(rootNode["children"]);
-      children = allChildren.where((c) {
-        final cName = (c["name"] ?? "").toString().toUpperCase();
-        return !cName.contains("EXAM") &&
-               !cName.contains("NEWS") &&
-               !cName.contains("BOOSTER") &&
-               !cName.contains("STORY") &&
-               !cName.contains("LIVE");
-      }).toList();
-      topTitle = rootNode["name"] ?? selectedName;
-    }
+      if (studyNode != null) {
+        children = HomeController.sortByAppOrder(List<dynamic>.from(studyNode["children"] ?? []));
+        topTitle = (studyNode["name"] ?? "Study").toString();
+      }
 
-    final parentAccess = (studyNode ?? rootNode)?['access_type'] ??
-        (studyNode ?? rootNode)?['accessType'] ??
-        (studyNode ?? rootNode)?['access_level'] ??
-        (studyNode ?? rootNode)?['accessLevel'] ??
-        (studyNode ?? rootNode)?['access'];
+      final parentAccess = (studyNode ?? rootNode)?['access_type'] ??
+          (studyNode ?? rootNode)?['accessType'] ??
+          (studyNode ?? rootNode)?['access_level'] ??
+          (studyNode ?? rootNode)?['accessLevel'] ??
+          (studyNode ?? rootNode)?['access'];
 
-    // 🔥 Propagate access status to children if they don't have their own
-    if (parentAccess != null) {
-      for (var child in children) {
-        if (child is Map &&
-            child['access_type'] == null &&
-            child['accessType'] == null &&
-            child['access_level'] == null &&
-            child['accessLevel'] == null &&
-            child['access'] == null) {
-          child['access_type'] = parentAccess;
+      // 🔥 Propagate access status to children if they don't have their own
+      if (parentAccess != null) {
+        for (var child in children) {
+          if (child is Map &&
+              child['access_type'] == null &&
+              child['accessType'] == null &&
+              child['access_level'] == null &&
+              child['accessLevel'] == null &&
+              child['access'] == null) {
+            child['access_type'] = parentAccess;
+          }
         }
       }
-    }
 
-    items.value = children;
-    keys.clear();
-    keys.add(topTitle);
+      items.value = children;
+      keys.clear();
+      keys.add(topTitle);
+    } finally {
+      isLoading.value = false;
+    }
   }
 
   /// TILE CLICK
@@ -253,12 +284,56 @@ class StudyController extends GetxController {
     final String lastKeyword = explicitKeyword ?? (kws.isNotEmpty ? kws.last : name);
     final String navigation = (item["navigation"] ?? "").toString().trim();
 
-    if (navigation.toLowerCase() == "exambattle" || navigation.toLowerCase() == "/exambattle") {
+    final String lowerNav = navigation.toLowerCase();
+    final String itemUrl = (item["url"] ?? "").toString().trim();
+
+    if (lowerNav == "exambattle" || lowerNav == "/exambattle") {
       Get.toNamed("/exambattle");
       return;
     }
 
-    if (navigation.toLowerCase() == "masterkeyword" || navigation.toLowerCase() == "/masterkeyword") {
+    if ((lowerNav == "dynamicexamlist" || lowerNav == "/dynamicexamlist") && itemUrl.isNotEmpty) {
+      Get.toNamed("/dynamicExamList", arguments: {
+        "endpoint": itemUrl,
+        "title": name,
+      });
+      return;
+    }
+
+    if (lowerNav == "examstorypage" && itemUrl.isNotEmpty) {
+      Get.toNamed("/examstorypage", arguments: {"endpoint": itemUrl});
+      return;
+    }
+
+    if (lowerNav == "navigationslide" || lowerNav == "/navigationslide") {
+      Get.toNamed("/navigationSlide", arguments: {
+        "items": item["children"] ?? [],
+        "title": name,
+        "endpoint": itemUrl,
+      });
+      return;
+    }
+
+    if (lowerNav == "studymode" || lowerNav == "/studymode") {
+      Get.toNamed("/studyMode", arguments: {
+        "keyword": lastKeyword,
+        "keywords": kws.isNotEmpty ? List<String>.from(kws) : [lastKeyword],
+        "title": name,
+      });
+      return;
+    }
+
+    if (lowerNav == "dynamicmenu" || lowerNav == "/dynamicmenu") {
+      Get.toNamed("/dynamicMenu", arguments: {
+        if (itemUrl.isNotEmpty) "endpoint": itemUrl,
+        if (item["children"] != null) "items": item["children"],
+        "title": name,
+        "parentNavigation": navigation,
+      });
+      return;
+    }
+
+    if (lowerNav == "masterkeyword" || lowerNav == "/masterkeyword") {
       Get.toNamed("/masterkeyword", arguments: {
         if (explicitKeyword != null) "keyword": explicitKeyword,
         "title": name,
@@ -266,16 +341,16 @@ class StudyController extends GetxController {
       return;
     }
 
-    if (navigation.toLowerCase() == "examcreate" || navigation.toLowerCase() == "/examcreate") {
+    if (lowerNav == "examcreate" || lowerNav == "/examcreate") {
       Get.toNamed("/examcreate", arguments: {
-        "endpoint": item["url"] ?? "",
+        "endpoint": itemUrl,
         "keyword": lastKeyword,
         "title": name,
       });
       return;
     }
 
-    if (navigation.toLowerCase() == "searchparentnavigation") {
+    if (lowerNav == "searchparentnavigation" || lowerNav == "/searchparentnavigation") {
       Get.toNamed("/searchParentNavigation", arguments: {
         "keyword": lastKeyword,
         "title": name,
@@ -283,7 +358,7 @@ class StudyController extends GetxController {
       return;
     }
 
-    if (navigation.toLowerCase() == "parentnavigation") {
+    if (lowerNav == "parentnavigation" || lowerNav == "/parentnavigation") {
       Get.toNamed("/parentNavigation", arguments: {
         "keyword": lastKeyword,
         "title": name,
@@ -291,15 +366,16 @@ class StudyController extends GetxController {
       return;
     }
 
-    if (item["url"] != null && item["url"] != "") {
-      Get.toNamed('/parentNavigation', arguments: {
-        'keyword': lastKeyword,
+    if (itemUrl.isNotEmpty) {
+      Get.toNamed('/dynamicMenu', arguments: {
+        'endpoint': itemUrl,
         'title': name,
+        'parentNavigation': navigation,
       });
       return;
     }
 
-    if (item["children"] != null && item["children"].isNotEmpty) {
+    if (item["children"] != null && (item["children"] as List).isNotEmpty) {
       final parentAccess =
           item['access_type'] ??
           item['accessType'] ??
@@ -307,7 +383,7 @@ class StudyController extends GetxController {
           item['accessLevel'] ??
           item['access'];
 
-      final List<dynamic> children = List<dynamic>.from(item["children"]);
+      final List<dynamic> children = HomeController.sortByAppOrder(List<dynamic>.from(item["children"]));
 
       // 🔥 Propagate access status to children if they don't have their own
       if (parentAccess != null) {

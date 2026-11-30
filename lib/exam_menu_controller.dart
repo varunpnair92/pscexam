@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'app_config.dart';
 import 'auth_controller.dart';
 import 'exam_model.dart';
+import 'home_controller.dart';
 import 'tree_service.dart'; // 🔥 Import TreeService
 
 class ExamMenuController extends GetxController {
@@ -60,7 +61,7 @@ class ExamMenuController extends GetxController {
       targetExamNode ??= data.firstWhere((e) => e["name"] == "EXAM", orElse: () => null);
 
       if (targetExamNode != null) {
-        items.value = targetExamNode["children"] ?? [];
+        items.value = HomeController.sortByAppOrder(List.from(targetExamNode["children"] ?? []));
         keys.clear();
         keys.add(targetExamNode["name"] ?? "Exams");
         final String nav = (targetExamNode['navigation'] ?? '').toString().trim();
