@@ -5,6 +5,7 @@ import 'keyword_search_controller.dart';
 import 'math_formula.dart';
 import 'smart_explanation_card.dart';
 import 'study_mode_page.dart';
+import 'read_mode_page.dart';
 
 class KeywordSearchPage extends StatelessWidget {
   final KeywordSearchController ctrl = Get.put(KeywordSearchController());
@@ -405,7 +406,41 @@ class KeywordSearchPage extends StatelessWidget {
                   ),
                 ),
               ),
-              if (hasKeyword)
+              if (hasKeyword) ...[
+                InkWell(
+                  onTap: () {
+                    final kw = ctrl.selectedKeyword.value.isNotEmpty
+                        ? ctrl.selectedKeyword.value
+                        : ctrl.keywordsList.last;
+                    ReadModeHelper.open(keyword: kw, title: kw);
+                  },
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0284C7).withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: const Color(0xFF0284C7).withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.chrome_reader_mode_rounded, size: 14, color: Color(0xFF0284C7)),
+                        SizedBox(width: 5),
+                        Text(
+                          "Read Mode",
+                          style: TextStyle(
+                            color: Color(0xFF0284C7),
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
                 InkWell(
                   onTap: () => _openStudyPage(),
                   borderRadius: BorderRadius.circular(18),
@@ -443,6 +478,7 @@ class KeywordSearchPage extends StatelessWidget {
                     ),
                   ),
                 ),
+              ],
               if (isChecked && ctrl.pointsList.isNotEmpty)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -924,43 +960,80 @@ class _SearchResultCardState extends State<SearchResultCard> {
 
             if (studyTargetKw.isNotEmpty) ...[
               const SizedBox(height: 14),
-              Align(
-                alignment: Alignment.centerRight,
-                child: InkWell(
-                  onTap: () {
-                    StudyModeHelper.openStudyPage(
-                      keyword: studyTargetKw,
-                      keywords: [studyTargetKw],
-                      initialTab: 0,
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: _green1.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: _green1.withValues(alpha: 0.28)),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.auto_stories_rounded, size: 14, color: _green1),
-                        SizedBox(width: 6),
-                        Text(
-                          "Study Mode",
-                          style: TextStyle(
-                            color: _green1,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  InkWell(
+                    onTap: () {
+                      ReadModeHelper.open(
+                        keyword: studyTargetKw,
+                        title: studyTargetKw,
+                        description: description,
+                        category: category.isNotEmpty ? category : null,
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0284C7).withValues(alpha: 0.09),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFF0284C7).withValues(alpha: 0.28)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.chrome_reader_mode_rounded, size: 14, color: Color(0xFF0284C7)),
+                          SizedBox(width: 5),
+                          Text(
+                            "Read Mode",
+                            style: TextStyle(
+                              color: Color(0xFF0284C7),
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                        SizedBox(width: 4),
-                        Icon(Icons.arrow_forward_rounded, size: 13, color: _green1),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: () {
+                      StudyModeHelper.openStudyPage(
+                        keyword: studyTargetKw,
+                        keywords: [studyTargetKw],
+                        initialTab: 0,
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: _green1.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: _green1.withValues(alpha: 0.28)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.auto_stories_rounded, size: 14, color: _green1),
+                          SizedBox(width: 6),
+                          Text(
+                            "Study Mode",
+                            style: TextStyle(
+                              color: _green1,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          SizedBox(width: 4),
+                          Icon(Icons.arrow_forward_rounded, size: 13, color: _green1),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ],

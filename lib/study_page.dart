@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'study_controller.dart';
 import 'modern_study_card.dart';
 import 'study_mode_page.dart';
+import 'read_mode_page.dart';
 import 'auth_controller.dart';
 import 'ui_utils.dart';
 import 'app_theme.dart';
@@ -29,7 +30,23 @@ class StudyPage extends StatelessWidget {
                   title: controller.keys.isNotEmpty ? controller.keys.last : "Study",
                   onBack: controller.keys.length > 1 ? controller.goBack : null,
                   actions: [
-                    if (controller.keys.isNotEmpty)
+                    if (controller.keys.isNotEmpty) ...[
+                      IconButton(
+                        icon: const Icon(Icons.chrome_reader_mode_rounded, color: AppTheme.primary),
+                        tooltip: "Open Read Mode (Swipe Pages)",
+                        onPressed: () {
+                          final topic = controller.keys.last;
+                          ReadModeHelper.open(
+                            keyword: topic,
+                            title: topic,
+                            description: controller.description.value,
+                            summary: controller.summary.value,
+                            summaryLines: controller.summaryLines.toList(),
+                            pointByPoint: controller.pointByPointList.toList(),
+                            point: controller.point.value,
+                          );
+                        },
+                      ),
                       IconButton(
                         icon: const Icon(Icons.auto_stories_rounded, color: AppTheme.primary),
                         tooltip: "Open Study Mode",
@@ -46,6 +63,7 @@ class StudyPage extends StatelessWidget {
                           );
                         },
                       ),
+                    ],
                   ],
                 ),
 

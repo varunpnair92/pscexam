@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'study_search_controller.dart';
 import 'modern_study_card.dart';
 import 'study_mode_page.dart';
+import 'read_mode_page.dart';
 import 'app_theme.dart';
 
 class StudySearchPage extends StatelessWidget {
@@ -30,6 +31,24 @@ class StudySearchPage extends StatelessWidget {
                 title: "Study Search",
                 onBack: ctrl.handleBack,
                 actions: [
+                  IconButton(
+                    icon: const Icon(Icons.chrome_reader_mode_rounded, color: AppTheme.primary),
+                    tooltip: "Open Read Mode (Swipe Pages)",
+                    onPressed: () {
+                      final kw = ctrl.currentKeyword.value.trim();
+                      if (kw.isNotEmpty) {
+                        ReadModeHelper.open(
+                          keyword: kw,
+                          title: kw,
+                          description: ctrl.description.value,
+                          summary: ctrl.summary.value,
+                          summaryLines: ctrl.summaryLines.toList(),
+                          pointByPoint: ctrl.pointByPointList.toList(),
+                          point: ctrl.point.value,
+                        );
+                      }
+                    },
+                  ),
                   IconButton(
                     icon: const Icon(Icons.auto_stories_rounded, color: AppTheme.primary),
                     tooltip: "Open Study Mode",

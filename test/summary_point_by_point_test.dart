@@ -116,5 +116,24 @@ void main() {
       expect(cards[0].items[1].label, equals('ആര്യസമാജം'));
       expect(cards[0].items[1].value, equals('സ്ഥാപകൻ: ദയാനന്ദ സരസ്വതി'));
     });
+
+    test('Parses single-line # Heading # delimited summaries cleanly', () {
+      const summary = '''
+# പ്രധാന കോട്ടകൾ #
+കൊച്ചി - മാനുവൽ കോട്ട (അൽബുക്കർക്ക്)
+കാസർഗോഡ് - ബേക്കൽ, ചന്ദ്രഗിരിക്കോട്ട
+
+# ശാസനങ്ങൾ #
+ആദ്യ രേഖ - വാഴപ്പള്ളി ശാസനം
+''';
+      final cards = SummaryCardModel.parse(summary);
+      expect(cards.length, equals(2));
+      expect(cards[0].cleanTitle, equals('പ്രധാന കോട്ടകൾ'));
+      expect(cards[0].items.length, equals(2));
+      expect(cards[0].items[0].label, equals('കൊച്ചി'));
+      expect(cards[1].cleanTitle, equals('ശാസനങ്ങൾ'));
+      expect(cards[1].items.length, equals(1));
+      expect(cards[1].items[0].label, equals('ആദ്യ രേഖ'));
+    });
   });
 }

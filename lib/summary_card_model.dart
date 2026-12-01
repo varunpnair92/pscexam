@@ -121,95 +121,78 @@ class SummaryCardModel {
     return const Color(0xFF1B8A4E);
   }
 
-  /// Parses card models from raw summary text or summary_lines list
+  /// Parses card models from raw summary text or summary_lines list.
+  /// Supports both `# Heading #\nline1\nline2` and `#\nHeading\nline1\n#` delimiter styles.
   static List<SummaryCardModel> parse(String? rawSummary, {List<dynamic>? rawLines}) {
-    // 1. Try parsing from rawSummary string if it contains '#'
+    final List<String> allLines = [];
     if (rawSummary != null && rawSummary.contains('#')) {
-      final List<SummaryCardModel> cards = [];
-      final parts = rawSummary.split('#');
+      allLines.addAll(
+        rawSummary.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty),
+      );
+    } else if (rawLines != null &&
+        rawLines.isNotEmpty &&
+        rawLines.any((e) => e.toString().contains('#'))) {
+      allLines.addAll(
+        rawLines.map((e) => e.toString().trim()).where((l) => l.isNotEmpty),
+      );
+    }
 
-      for (final part in parts) {
-        final lines = part
-            .split('\n')
-            .map((l) => l.trim())
-            .where((l) => l.isNotEmpty && l != '#')
-            .toList();
+    if (allLines.isEmpty) return [];
 
-        if (lines.isEmpty) continue;
+    final List<SummaryCardModel> cards = [];
+    String? currentTitle;
+    List<String> currentBody = [];
+    bool expectHeading = false;
 
-        final title = lines.first;
-        final List<SummaryItem> items = [];
+    void flushCurrent() {
+      if (currentTitle == null && currentBody.isEmpty) return;
+      final List<String> blockLines = [
+        if (currentTitle != null && currentTitle!.trim().isNotEmpty) currentTitle!.trim(),
+        ...currentBody,
+      ];
+      _addBlockFromLines(cards, blockLines);
+      currentTitle = null;
+      currentBody = [];
+    }
 
-        for (int i = 1; i < lines.length; i++) {
-          final line = lines[i];
-          if (line.contains(' - ')) {
-            final idx = line.indexOf(' - ');
-            items.add(SummaryItem(
-              label: line.substring(0, idx).trim(),
-              value: line.substring(idx + 3).trim(),
-              rawText: line,
-            ));
-          } else if (line.contains(' : ')) {
-            final idx = line.indexOf(' : ');
-            items.add(SummaryItem(
-              label: line.substring(0, idx).trim(),
-              value: line.substring(idx + 3).trim(),
-              rawText: line,
-            ));
-          } else {
-            items.add(SummaryItem(
-              label: line,
-              value: null,
-              rawText: line,
-            ));
-          }
+    for (final line in allLines) {
+      if (line.startsWith('#')) {
+        // Strip leading and trailing '#' to distinguish standalone '#' from '# Title #'
+        String stripped = line;
+        while (stripped.startsWith('#')) {
+          stripped = stripped.substring(1).trim();
+        }
+        while (stripped.endsWith('#')) {
+          stripped = stripped.substring(0, stripped.length - 1).trim();
         }
 
-        if (lines.length == 1) {
-          if (lines.first.contains(' - ')) {
-            final idx = lines.first.indexOf(' - ');
-            items.add(SummaryItem(
-              label: lines.first.substring(0, idx).trim(),
-              value: lines.first.substring(idx + 3).trim(),
-              rawText: lines.first,
-            ));
-            cards.add(SummaryCardModel(title: "വിവരം (Info)", items: items, rawBlock: part));
-          } else {
-            cards.add(SummaryCardModel(title: lines.first, items: [], rawBlock: part));
-          }
+        if (stripped.isEmpty) {
+          // Bare '#' delimiter: ends the active section and expects next line to be heading
+          flushCurrent();
+          expectHeading = true;
         } else {
-          cards.add(SummaryCardModel(title: title, items: items, rawBlock: part));
+          // '# Heading #' or '# Heading': starts a new delimited section immediately
+          flushCurrent();
+          currentTitle = stripped;
+          expectHeading = false;
+        }
+        continue;
+      }
+
+      if (expectHeading) {
+        currentTitle = line;
+        expectHeading = false;
+      } else {
+        if (currentTitle == null) {
+          currentTitle = line;
+        } else {
+          currentBody.add(line);
         }
       }
-
-      if (cards.isNotEmpty) return cards;
     }
 
-    // 2. Fallback to rawLines if it contains '#'
-    if (rawLines != null && rawLines.isNotEmpty && rawLines.any((e) => e.toString().trim() == '#')) {
-      final List<SummaryCardModel> cards = [];
-      List<String> current = [];
-
-      for (final e in rawLines) {
-        final line = e.toString().trim();
-        if (line == '#') {
-          if (current.isNotEmpty) {
-            _addBlockFromLines(cards, current);
-            current = [];
-          }
-        } else if (line.isNotEmpty) {
-          current.add(line);
-        }
-      }
-
-      if (current.isNotEmpty) {
-        _addBlockFromLines(cards, current);
-      }
-
-      if (cards.isNotEmpty) return cards;
-    }
-
-    return [];
+    flushCurrent();
+    return cards;
   }
 
   static void _addBlockFromLines(List<SummaryCardModel> cards, List<String> lines) {

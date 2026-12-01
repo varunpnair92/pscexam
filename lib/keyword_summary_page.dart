@@ -8,6 +8,7 @@ import 'keyword_summary_controller.dart';
 import 'summary_card_model.dart';
 import 'smart_explanation_card.dart';
 import 'study_mode_page.dart';
+import 'read_mode_page.dart';
 
 class KeywordSummaryPage extends StatefulWidget {
   const KeywordSummaryPage({super.key});
@@ -284,6 +285,22 @@ class _KeywordSummaryPageState extends State<KeywordSummaryPage> {
                     ),
                   ),
                   IconButton(
+                    icon: const Icon(Icons.chrome_reader_mode_rounded, color: _green1, size: 21),
+                    tooltip: "Read Mode (Swipe Pages)",
+                    onPressed: () {
+                      ReadModeHelper.open(
+                        keyword: ctrl.currentKeyword.value,
+                        kid: ctrl.keywordId.value > 0 ? ctrl.keywordId.value : null,
+                        title: ctrl.currentKeyword.value,
+                        description: ctrl.description.value,
+                        summary: ctrl.summary.value,
+                        summaryLines: List<String>.from(ctrl.summaryLines),
+                        pointByPoint: List<dynamic>.from(ctrl.pointByPointList),
+                        cards: List<SummaryCardModel>.from(ctrl.summaryCards),
+                      );
+                    },
+                  ),
+                  IconButton(
                     icon: const Icon(Icons.copy_rounded, color: _green1, size: 20),
                     tooltip: "Copy Summary",
                     onPressed: _copyToClipboard,
@@ -475,6 +492,60 @@ class _KeywordSummaryPageState extends State<KeywordSummaryPage> {
 
             // ── Summary Cards (Enclosed in # to #) or Legacy Points ──
             if (ctrl.summaryCards.isNotEmpty) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () {
+                      ReadModeHelper.open(
+                        keyword: ctrl.currentKeyword.value,
+                        kid: ctrl.keywordId.value > 0 ? ctrl.keywordId.value : null,
+                        title: ctrl.currentKeyword.value,
+                        description: ctrl.description.value,
+                        summary: ctrl.summary.value,
+                        summaryLines: List<String>.from(ctrl.summaryLines),
+                        pointByPoint: List<dynamic>.from(ctrl.pointByPointList),
+                        cards: List<SummaryCardModel>.from(ctrl.summaryCards),
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF1B8A4E), Color(0xFF27AE60)],
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: [
+                          BoxShadow(
+                            color: _green1.withValues(alpha: 0.22),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.chrome_reader_mode_rounded, color: Colors.white, size: 19),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Read Mode • Swipe ${ctrl.summaryCards.length} Pages',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 17),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               _buildCategoryFilterBar(),
               const SizedBox(height: 14),
               _buildSummaryCardsSection(),

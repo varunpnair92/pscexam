@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'app_config.dart';
 import 'math_formula.dart';
 import 'smart_explanation_card.dart';
+import 'read_mode_page.dart';
 import 'study_controller.dart';
 import 'summary_card_model.dart';
 
@@ -318,6 +319,59 @@ class _ClassifiedStudyContentWidgetState
                   const SizedBox(width: 8),
                 ],
                 _buildModePill(3, 'Quick Facts', Icons.bolt_rounded, primaryAccent),
+                const SizedBox(width: 8),
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () {
+                      ReadModeHelper.open(
+                        keyword: widget.keyword,
+                        title: widget.keyword,
+                        description: widget.description,
+                        summary: widget.summary,
+                        summaryLines: widget.summaryLines,
+                        pointByPoint: widget.pointByPoint,
+                        point: widget.point,
+                        category: widget.category,
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            primaryAccent,
+                            primaryAccent.withValues(alpha: 0.85),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: primaryAccent.withValues(alpha: 0.22),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.chrome_reader_mode_rounded, size: 14, color: Colors.white),
+                          SizedBox(width: 5),
+                          Text(
+                            'Read Mode',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1601,6 +1655,23 @@ class _StudyModePageState extends State<StudyModePage> {
         ),
         actions: [
           if (_keyword.isNotEmpty || _keywordsList.isNotEmpty) ...[
+            IconButton(
+              tooltip: 'Read Mode (Swipe Pages)',
+              onPressed: () {
+                final targetKw = _keyword.isNotEmpty ? _keyword : _keywordsList.first;
+                ReadModeHelper.open(
+                  keyword: targetKw,
+                  title: targetKw,
+                  description: _description,
+                  summary: _summary,
+                  summaryLines: _summaryLines,
+                  pointByPoint: _pointByPoint,
+                  point: _point,
+                  category: _category,
+                );
+              },
+              icon: Icon(Icons.chrome_reader_mode_rounded, size: 20, color: accent),
+            ),
             TextButton.icon(
               onPressed: () {
                 final targetKw = _keyword.isNotEmpty ? _keyword : _keywordsList.first;

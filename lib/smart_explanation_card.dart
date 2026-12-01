@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'math_formula.dart';
+import 'read_mode_page.dart';
 import 'summary_card_model.dart';
 
 /// FastFact represents a structured key-value fact item (e.g. "രചയിതാവ് : അതുലൻ")
@@ -377,7 +378,56 @@ class _SmartExplanationCardState extends State<SmartExplanationCard> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              final String kw = (widget.keyword != null && widget.keyword!.trim().isNotEmpty)
+                                  ? widget.keyword!.trim()
+                                  : topic;
+                              ReadModeHelper.open(
+                                keyword: kw,
+                                description: widget.description,
+                                category: widget.category,
+                                title: widget.title ?? topic,
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0284C7).withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: const Color(0xFF0284C7).withValues(alpha: 0.24),
+                                ),
+                              ),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.chrome_reader_mode_rounded, size: 13, color: Color(0xFF0284C7)),
+                                  SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      "Read Mode",
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Color(0xFF0284C7),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: Material(
                           color: Colors.transparent,
@@ -387,7 +437,7 @@ class _SmartExplanationCardState extends State<SmartExplanationCard> {
                               Get.toNamed('/keywordSummary', arguments: {"keyword": topic});
                             },
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                               decoration: BoxDecoration(
                                 color: accentColor.withValues(alpha: 0.06),
                                 borderRadius: BorderRadius.circular(10),
@@ -396,22 +446,20 @@ class _SmartExplanationCardState extends State<SmartExplanationCard> {
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(Icons.menu_book_rounded, size: 14, color: accentColor),
-                                  const SizedBox(width: 5),
+                                  Icon(Icons.menu_book_rounded, size: 13, color: accentColor),
+                                  const SizedBox(width: 4),
                                   Flexible(
                                     child: Text(
-                                      "Summary Page",
+                                      "Summary",
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         color: accentColor,
-                                        fontSize: 11.5,
+                                        fontSize: 11,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 2),
-                                  Icon(Icons.arrow_forward_ios_rounded, size: 10, color: accentColor),
                                 ],
                               ),
                             ),
