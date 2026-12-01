@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'app_config.dart';
 import 'math_formula.dart';
 import 'smart_explanation_card.dart';
+import 'study_controller.dart';
 import 'summary_card_model.dart';
 
 /// Shared helper to launch Study Mode from anywhere in the app.
@@ -34,6 +35,33 @@ class StudyModeHelper {
       if (title != null) 'title': title,
       if (summaryLines != null) 'summaryLines': summaryLines,
       if (pointByPoint != null) 'pointByPoint': pointByPoint,
+    });
+  }
+
+  /// Opens the full tabbed Study Page (`/studyFull`) directly on the Note (Study Mode) tab,
+  /// allowing progression through Note -> Questions -> Practice Exam.
+  static void openStudyPage({
+    required String keyword,
+    List<String>? keywords,
+    int initialTab = 0,
+  }) {
+    final cleanKw = keyword.trim();
+    final List<String> kws = (keywords != null && keywords.isNotEmpty)
+        ? keywords.map((e) => e.trim()).where((e) => e.isNotEmpty).toList()
+        : (cleanKw.isNotEmpty ? [cleanKw] : <String>[]);
+    final String title = cleanKw.isNotEmpty
+        ? cleanKw
+        : (kws.isNotEmpty ? kws.last : 'Study');
+    if (title.isEmpty && kws.isEmpty) return;
+
+    if (Get.isRegistered<StudyController>()) {
+      Get.delete<StudyController>();
+    }
+    Get.toNamed('/studyFull', arguments: {
+      'title': title,
+      'keywords': kws.isNotEmpty ? kws : [title],
+      if (cleanKw.isNotEmpty) 'noteKeyword': cleanKw,
+      'initialTab': initialTab,
     });
   }
 }
@@ -1572,12 +1600,19 @@ class _StudyModePageState extends State<StudyModePage> {
           ],
         ),
         actions: [
-          if (_keyword.isNotEmpty)
+          if (_keyword.isNotEmpty || _keywordsList.isNotEmpty) ...[
             TextButton.icon(
-              onPressed: () => Get.toNamed('/keywordSummary', arguments: {'keyword': _keyword}),
-              icon: Icon(Icons.menu_book_rounded, size: 16, color: accent),
+              onPressed: () {
+                final targetKw = _keyword.isNotEmpty ? _keyword : _keywordsList.first;
+                StudyModeHelper.openStudyPage(
+                  keyword: targetKw,
+                  keywords: _keywordsList.isNotEmpty ? _keywordsList : [targetKw],
+                  initialTab: 0,
+                );
+              },
+              icon: Icon(Icons.school_rounded, size: 16, color: accent),
               label: Text(
-                'Summary',
+                'Study Page',
                 style: TextStyle(
                   color: accent,
                   fontSize: 12.5,
@@ -1585,6 +1620,13 @@ class _StudyModePageState extends State<StudyModePage> {
                 ),
               ),
             ),
+            if (_keyword.isNotEmpty)
+              IconButton(
+                tooltip: 'Summary',
+                onPressed: () => Get.toNamed('/keywordSummary', arguments: {'keyword': _keyword}),
+                icon: Icon(Icons.menu_book_rounded, size: 19, color: accent),
+              ),
+          ],
           const SizedBox(width: 4),
         ],
       ),
@@ -1633,18 +1675,50 @@ class _StudyModePageState extends State<StudyModePage> {
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
-              child: ClassifiedStudyContentWidget(
-                keyword: _keyword,
-                description: _description,
-                summary: _summary,
-                summaryLines: _summaryLines,
-                pointByPoint: _pointByPoint,
-                point: _point,
-                category: _category,
-                isLoading: _isLoading,
-                onKeywordTap: (subKw) {
-                  StudyModeHelper.open(keyword: subKw, category: _category);
-                },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ClassifiedStudyContentWidget(
+                    keyword: _keyword,
+                    description: _description,
+                    summary: _summary,
+                    summaryLines: _summaryLines,
+                    pointByPoint: _pointByPoint,
+                    point: _point,
+                    category: _category,
+                    isLoading: _isLoading,
+                    onKeywordTap: (subKw) {
+                      StudyModeHelper.open(keyword: subKw, category: _category);
+                    },
+                  ),
+                  if (_keyword.isNotEmpty || _keywordsList.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        final targetKw = _keyword.isNotEmpty ? _keyword : _keywordsList.first;
+                        StudyModeHelper.openStudyPage(
+                          keyword: targetKw,
+                          keywords: _keywordsList.isNotEmpty ? _keywordsList : [targetKw],
+                          initialTab: 0,
+                        );
+                      },
+                      icon: const Icon(Icons.school_rounded, size: 18),
+                      label: const Text(
+                        'Progress to Full Study Page (Notes • Questions • Exam)',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: accent,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ),

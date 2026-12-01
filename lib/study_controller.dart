@@ -96,13 +96,13 @@ class StudyController extends GetxController {
     showQuestions.value = true;
     fetchQuestionsByKeyword(kws);
 
-    if (kws.length > 1) {
-      // The description endpoint doesn't support multiple comma-separated keywords well.
-      description.value = "No data available for multiple keywords.";
-      descriptionPages.value = splitDescription(description.value);
-      currentPage.value = 0;
+    final String noteKw = (args["noteKeyword"] ?? "").toString().trim();
+    if (noteKw.isNotEmpty) {
+      fetchKeywordDescription(noteKw);
+    } else if (kws.isNotEmpty) {
+      fetchKeywordDescription(kws.last);
     } else {
-      fetchKeywordDescription(kws.isNotEmpty ? kws.last : title);
+      fetchKeywordDescription(title);
     }
   }
 

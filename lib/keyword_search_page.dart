@@ -17,6 +17,28 @@ class KeywordSearchPage extends StatelessWidget {
 
   KeywordSearchPage({super.key});
 
+  void _openStudyPage({String? keyword}) {
+    final String kw = (keyword != null && keyword.trim().isNotEmpty)
+        ? keyword.trim()
+        : (ctrl.selectedKeyword.value.isNotEmpty
+            ? ctrl.selectedKeyword.value
+            : (ctrl.keywordsList.isNotEmpty ? ctrl.keywordsList.last : ""));
+    if (kw.isEmpty) {
+      Get.snackbar("Notice", "Search a topic first");
+      return;
+    }
+    final List<String> targetKws = (keyword != null && keyword.trim().isNotEmpty)
+        ? [keyword.trim()]
+        : (ctrl.selectedKeyword.value.isNotEmpty
+            ? [ctrl.selectedKeyword.value]
+            : ctrl.keywordsList.toList());
+    StudyModeHelper.openStudyPage(
+      keyword: kw,
+      keywords: targetKws,
+      initialTab: 0,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -45,18 +67,8 @@ class KeywordSearchPage extends StatelessWidget {
         actions: [
           IconButton(
             icon: const Icon(Icons.auto_stories_rounded, color: _green1),
-            tooltip: "Open Study Mode",
-            onPressed: () {
-              final kw = ctrl.selectedKeyword.value.isNotEmpty
-                  ? ctrl.selectedKeyword.value
-                  : (ctrl.keywordsList.isNotEmpty ? ctrl.keywordsList.first : "");
-              if (kw.isNotEmpty) {
-                StudyModeHelper.open(
-                  keyword: kw,
-                  keywords: ctrl.keywordsList.toList(),
-                );
-              }
-            },
+            tooltip: "Open Study Page",
+            onPressed: () => _openStudyPage(),
           ),
           IconButton(
             icon: const Icon(Icons.hub_rounded, color: _green1),
@@ -107,6 +119,10 @@ class KeywordSearchPage extends StatelessWidget {
                 );
               }
 
+              final String searchedKw = ctrl.selectedKeyword.value.isNotEmpty
+                  ? ctrl.selectedKeyword.value
+                  : (ctrl.keywordsList.isNotEmpty ? ctrl.keywordsList.last : "");
+
               return ListView.builder(
                 padding: const EdgeInsets.all(16),
                 itemCount: ctrl.questions.length,
@@ -114,9 +130,9 @@ class KeywordSearchPage extends StatelessWidget {
                 itemBuilder: (_, i) {
                   final q = ctrl.questions[i];
                   return SearchResultCard(
-                    q: q, 
-                    index: i, 
-                    onHashtagTap: (kw) => ctrl.onHashtagTap(kw)
+                    q: q,
+                    index: i,
+                    searchedKeyword: searchedKw,
                   );
                 },
               );
@@ -312,91 +328,139 @@ class KeywordSearchPage extends StatelessWidget {
     return Obx(() {
       final isChecked = ctrl.showPoint.value;
       final isStudyMode = ctrl.showStudyMode.value;
+      final bool hasKeyword = ctrl.keywordsList.isNotEmpty || ctrl.selectedKeyword.value.isNotEmpty;
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-        child: Row(
-          children: [
-            SizedBox(
-              height: 24,
-              width: 24,
-              child: Checkbox(
-                value: isChecked,
-                activeColor: _green1,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                onChanged: (val) {
-                  ctrl.toggleShowPoint(val ?? false);
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            GestureDetector(
-              onTap: () {
-                ctrl.toggleShowPoint(!isChecked);
-              },
-              child: const Text(
-                "Show Point",
-                style: TextStyle(
-                  color: _textDark,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            InkWell(
-              onTap: () => ctrl.toggleShowStudyMode(!isStudyMode),
-              borderRadius: BorderRadius.circular(18),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-                decoration: BoxDecoration(
-                  color: isStudyMode ? _green1 : _green1.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: _green1.withValues(alpha: isStudyMode ? 1.0 : 0.35),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.auto_stories_rounded,
-                      size: 14,
-                      color: isStudyMode ? Colors.white : _green1,
+        child: SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 24,
+                    width: 24,
+                    child: Checkbox(
+                      value: isChecked,
+                      activeColor: _green1,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      onChanged: (val) {
+                        ctrl.toggleShowPoint(val ?? false);
+                      },
                     ),
-                    const SizedBox(width: 5),
-                    Text(
-                      "Study Mode",
+                  ),
+                  const SizedBox(width: 6),
+                  GestureDetector(
+                    onTap: () {
+                      ctrl.toggleShowPoint(!isChecked);
+                    },
+                    child: const Text(
+                      "Show Point",
                       style: TextStyle(
-                        color: isStudyMode ? Colors.white : _green1,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.bold,
+                        color: _textDark,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ),
-            const Spacer(),
-            if (isChecked && ctrl.pointsList.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: _green1.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  "${ctrl.pointsList.length} points",
-                  style: const TextStyle(
-                    color: _green1,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.bold,
+              InkWell(
+                onTap: () => ctrl.toggleShowStudyMode(!isStudyMode),
+                borderRadius: BorderRadius.circular(18),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: isStudyMode ? _green1 : _green1.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: _green1.withValues(alpha: isStudyMode ? 1.0 : 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.auto_stories_rounded,
+                        size: 14,
+                        color: isStudyMode ? Colors.white : _green1,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        "Study Mode",
+                        style: TextStyle(
+                          color: isStudyMode ? Colors.white : _green1,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-          ],
+              if (hasKeyword)
+                InkWell(
+                  onTap: () => _openStudyPage(),
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF1B8A4E), Color(0xFF27AE60)],
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: [
+                        BoxShadow(
+                          color: _green1.withValues(alpha: 0.22),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.school_rounded, size: 14, color: Colors.white),
+                        SizedBox(width: 5),
+                        Text(
+                          "Study Page",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        SizedBox(width: 3),
+                        Icon(Icons.arrow_forward_rounded, size: 13, color: Colors.white),
+                      ],
+                    ),
+                  ),
+                ),
+              if (isChecked && ctrl.pointsList.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: _green1.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    "${ctrl.pointsList.length} points",
+                    style: const TextStyle(
+                      color: _green1,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       );
     });
@@ -431,12 +495,75 @@ class KeywordSearchPage extends StatelessWidget {
 
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-      itemCount: ctrl.studyModeItems.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 20),
+      itemCount: ctrl.studyModeItems.length + 1,
+      separatorBuilder: (_, __) => const SizedBox(height: 16),
       itemBuilder: (context, index) {
-        final item = ctrl.studyModeItems[index];
+        if (index == 0) {
+          return Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF1B8A4E), Color(0xFF27AE60)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: _green1.withValues(alpha: 0.25),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => _openStudyPage(),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.school_rounded, color: Colors.white, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Progress to Study Page",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          "Open Notes, Questions & Practice Exam",
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 16),
+                ],
+              ),
+            ),
+          );
+        }
+
+        final item = ctrl.studyModeItems[index - 1];
+        final String itemKw = (item['keyword'] ?? '').toString();
         return ClassifiedStudyContentWidget(
-          keyword: (item['keyword'] ?? '').toString(),
+          keyword: itemKw,
           description: (item['description'] ?? '').toString(),
           summary: (item['summary'] ?? '').toString(),
           summaryLines: List<String>.from(item['summaryLines'] ?? const []),
@@ -444,7 +571,7 @@ class KeywordSearchPage extends StatelessWidget {
           point: item['point']?.toString(),
           isLoading: ctrl.isStudyModeLoading.value,
           onKeywordTap: (subKw) {
-            StudyModeHelper.open(keyword: subKw);
+            _openStudyPage(keyword: subKw);
           },
         );
       },
@@ -664,13 +791,13 @@ class KeywordSearchPage extends StatelessWidget {
 class SearchResultCard extends StatefulWidget {
   final Map<String, dynamic> q;
   final int index;
-  final Function(String) onHashtagTap;
+  final String searchedKeyword;
 
   const SearchResultCard({
     super.key,
     required this.q,
     required this.index,
-    required this.onHashtagTap,
+    this.searchedKeyword = "",
   });
 
   @override
@@ -684,14 +811,16 @@ class _SearchResultCardState extends State<SearchResultCard> {
   Widget build(BuildContext context) {
     final q = widget.q;
     final index = widget.index;
-    final List<String> keywords = q["keywords"] != null ? List<String>.from(q["keywords"]) : [];
     final String description = (q["description"] ?? "").toString().trim();
     final String answer = (q["answer"] ?? "").toString().trim();
+    final String category = (q["category"] ?? "").toString().trim();
+    final String studyTargetKw = widget.searchedKeyword.trim().isNotEmpty
+        ? widget.searchedKeyword.trim()
+        : category;
 
     const Color _green1 = Color(0xFF1B8A4E);
     const Color _green2 = Color(0xFF27AE60);
     const Color _textDark = Color(0xFF0D3320);
-    const Color _textMid = Color(0xFF4D7A5E);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -785,95 +914,56 @@ class _SearchResultCardState extends State<SearchResultCard> {
                     const SizedBox(height: 8),
                     SmartExplanationCard(
                       description: description,
-                      category: q["category"]?.toString(),
-                      keyword: keywords.isNotEmpty ? keywords.first : null,
+                      category: category.isNotEmpty ? category : null,
+                      keyword: studyTargetKw.isNotEmpty ? studyTargetKw : null,
                     ),
                   ],
                 ],
               ),
             ),
-            
-            const SizedBox(height: 16),
 
-            // ── Keywords/Hashtags + Direct Study Mode Button ──
-            if (keywords.isNotEmpty || (description.isNotEmpty && description.toLowerCase() != "null")) ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text("Related Topics", style: TextStyle(color: _textMid, fontSize: 11, fontWeight: FontWeight.bold)),
-                  InkWell(
-                    onTap: () {
-                      final String targetKw = keywords.isNotEmpty
-                          ? keywords.first
-                          : (q["category"]?.toString().trim().isNotEmpty == true
-                              ? q["category"].toString().trim()
-                              : answer);
-                      StudyModeHelper.open(
-                        keyword: targetKw,
-                        keywords: keywords,
-                        description: description,
-                        category: q["category"]?.toString(),
-                      );
-                    },
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: _green1.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: _green1.withValues(alpha: 0.25)),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.auto_stories_rounded, size: 12, color: _green1),
-                          SizedBox(width: 4),
-                          Text(
-                            "Study Mode",
-                            style: TextStyle(
-                              color: _green1,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                            ),
+            if (studyTargetKw.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Align(
+                alignment: Alignment.centerRight,
+                child: InkWell(
+                  onTap: () {
+                    StudyModeHelper.openStudyPage(
+                      keyword: studyTargetKw,
+                      keywords: [studyTargetKw],
+                      initialTab: 0,
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: _green1.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: _green1.withValues(alpha: 0.28)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.auto_stories_rounded, size: 14, color: _green1),
+                        SizedBox(width: 6),
+                        Text(
+                          "Study Mode",
+                          style: TextStyle(
+                            color: _green1,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
                           ),
-                        ],
-                      ),
+                        ),
+                        SizedBox(width: 4),
+                        Icon(Icons.arrow_forward_rounded, size: 13, color: _green1),
+                      ],
                     ),
                   ),
-                ],
-              ),
-              if (keywords.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: keywords.map((kw) => _hashtag(kw)).toList(),
                 ),
-              ],
+              ),
             ],
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _hashtag(String kw) {
-    return InkWell(
-      onTap: () {
-        widget.onHashtagTap(kw);
-        Get.toNamed('/keywordDetails', arguments: {"keyword": kw});
-      },
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.blue.withOpacity(0.06),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.blue.withOpacity(0.12), width: 1),
-        ),
-        child: Text(
-          "#$kw",
-          style: const TextStyle(color: Colors.blue, fontSize: 12, fontWeight: FontWeight.w600),
         ),
       ),
     );
