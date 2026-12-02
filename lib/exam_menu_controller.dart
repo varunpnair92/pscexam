@@ -137,6 +137,21 @@ class ExamMenuController extends GetxController {
       return;
     }
 
+    if (nav.toLowerCase() == 'syllabusstudy' || nav.toLowerCase() == '/syllabusstudy') {
+      List<String> keywords = [];
+      if (item["keywords"] != null) {
+        keywords = List<String>.from(item["keywords"]);
+      } else if (item["keyword"] != null) {
+        keywords = [item["keyword"].toString()];
+      }
+      Get.toNamed('/syllabusstudy', arguments: {
+        'title': name,
+        'keywords': keywords,
+        if (keywords.isNotEmpty) 'keyword': keywords.last,
+      });
+      return;
+    }
+
     if (nav.toLowerCase() == 'quickcheck' || nav.toLowerCase() == '/quickcheck') {
       Get.toNamed('/quickcheck', arguments: {
         'node': item,

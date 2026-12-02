@@ -314,6 +314,15 @@ class StudyController extends GetxController {
       return;
     }
 
+    if (lowerNav == "syllabusstudy" || lowerNav == "/syllabusstudy") {
+      Get.toNamed("/syllabusstudy", arguments: {
+        "keyword": lastKeyword,
+        "keywords": kws.isNotEmpty ? List<String>.from(kws) : [lastKeyword],
+        "title": name,
+      });
+      return;
+    }
+
     if (lowerNav == "studymode" || lowerNav == "/studymode") {
       Get.toNamed("/studyMode", arguments: {
         "keyword": lastKeyword,

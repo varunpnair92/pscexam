@@ -92,4 +92,8 @@ static const String updateQualification = "${baseUrl}update-qualification/";
   // ================= QUICK CHECK =================
   static const String quickCheckExam = "${baseUrl}quickcheck-exam/";
   static const String quickCheckVote = "${baseUrl}quickcheck-vote/";
+
+  // ================= SYLLABUS STUDY (BOOK VIEW) =================
+  static const String syllabusStudy = "${baseUrl}syllabus-study/";
+  static const String syllabusStudyTopic = "${baseUrl}syllabus-study/topic/";
 }
