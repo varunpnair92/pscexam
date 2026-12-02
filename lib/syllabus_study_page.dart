@@ -132,6 +132,10 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
               _totalChapters = int.tryParse((decoded['total_chapters'] ?? parsedChapters.length).toString()) ?? parsedChapters.length;
               _totalTopics = int.tryParse((decoded['total_topics'] ?? parsedChapters.length).toString()) ?? parsedChapters.length;
               _totalMappedQuestions = int.tryParse((decoded['total_mapped_questions'] ?? 0).toString()) ?? 0;
+              if (parsedChapters.length == 1) {
+                final firstId = int.tryParse((parsedChapters.first['id'] ?? 0).toString()) ?? 0;
+                if (firstId > 0) _expandedChapterIds.add(firstId);
+              }
               _isLoading = false;
             });
           }
