@@ -6,6 +6,7 @@ import 'app_config.dart';
 import 'auth_controller.dart';
 import 'study_controller.dart';
 import 'story_controller.dart';
+import 'home_controller.dart';
 import 'exam_model.dart';
 
 class NavigationSlideController extends GetxController {
@@ -145,6 +146,13 @@ class NavigationSlideController extends GetxController {
         "endpoint": urlStr,
         "id": int.tryParse(item["id"]?.toString() ?? "0") ?? 0,
       };
+
+      if (nav.toLowerCase() == '/quickcheck') {
+        routeArgs['node'] = item;
+        routeArgs['exam_id'] = HomeController.resolveNodeExamId(item);
+        Get.toNamed('/quickcheck', arguments: routeArgs);
+        return;
+      }
 
       if (nav == '/examSplash') {
         _fetchAndNavigateSplash(routeArgs["id"], item, title);

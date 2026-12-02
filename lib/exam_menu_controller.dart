@@ -137,6 +137,15 @@ class ExamMenuController extends GetxController {
       return;
     }
 
+    if (nav.toLowerCase() == 'quickcheck' || nav.toLowerCase() == '/quickcheck') {
+      Get.toNamed('/quickcheck', arguments: {
+        'node': item,
+        'title': name,
+        'exam_id': HomeController.resolveNodeExamId(item),
+      });
+      return;
+    }
+
     if (nav == 'examSplash' || nav == '/examSplash') {
       List<String> keywords = [];
       if (item["keywords"] != null) {

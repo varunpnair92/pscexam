@@ -88,4 +88,8 @@ static const String updateQualification = "${baseUrl}update-qualification/";
 
   // ================= FEATURE DEMO NODES =================
   static const String demoNodes = "${baseUrl}demo-nodes/";
+
+  // ================= QUICK CHECK =================
+  static const String quickCheckExam = "${baseUrl}quickcheck-exam/";
+  static const String quickCheckVote = "${baseUrl}quickcheck-vote/";
 }

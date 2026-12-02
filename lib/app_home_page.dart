@@ -14,6 +14,7 @@ import 'knowledge_capsule_overlay.dart';
 import 'news_ticker_widget.dart';
 import 'booster_story_widget.dart';
 import 'dynamic_story_widget.dart';
+import 'quick_check_widget.dart';
 import 'psc_loading_logo.dart'; // 🔥 Import Logo
 import 'ui_utils.dart';
 import 'feature_demo_controller.dart';
@@ -112,16 +113,26 @@ class AppHomePage extends StatelessWidget {
         'app_order': ctrl.boosterOrder.value,
         'widget': const BoosterStoryWidget(),
       },
-      ...ctrl.extraDynamicCategories.map((cat) => {
-            'app_order': HomeController.parseAppOrder(cat['app_order']),
-            'widget': Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: DynamicStoryWidget(
-                title: cat['title'] ?? '',
-                orientation: cat['orientation'] ?? 'horizontal',
-                items: cat['items'] ?? [],
-              ),
-            ),
+      ...ctrl.extraDynamicCategories.map((cat) {
+            final bool isQc = cat['is_quickcheck'] == true;
+            return {
+              'app_order': HomeController.parseAppOrder(cat['app_order']),
+              'widget': isQc
+                  ? QuickCheckSectionWidget(
+                      key: ValueKey('qc_${cat['id'] ?? cat['title']}'),
+                      node: Map<String, dynamic>.from(
+                        cat['node'] ?? {'name': cat['title']},
+                      ),
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: DynamicStoryWidget(
+                        title: cat['title'] ?? '',
+                        orientation: cat['orientation'] ?? 'horizontal',
+                        items: cat['items'] ?? [],
+                      ),
+                    ),
+            };
           }),
     ];
     return HomeController.sortByAppOrder(sections)

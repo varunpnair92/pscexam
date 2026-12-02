@@ -32,6 +32,7 @@ import 'exam_story_page.dart';
 import 'keyword_search_page.dart';
 import 'study_mode_page.dart';
 import 'read_mode_page.dart';
+import 'quick_check_widget.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'push_notification_service.dart';
 import 'ad_controller.dart';
@@ -189,6 +190,9 @@ class MyApp extends StatelessWidget {
 
         // 📖 SWIPEABLE READ MODE (Delimited Summary / Notes Reader)
         GetPage(name: '/readMode', page: () => const ReadModePage()),
+
+        // 🧠 QUICK CHECK QUIZ / POLL
+        GetPage(name: '/quickcheck', page: () => const QuickCheckPage()),
       ],
     );
   }

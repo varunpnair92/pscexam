@@ -113,6 +113,60 @@ class HomeController extends GetxController {
 
   static String _nodeKey(dynamic node) => nodeKey(node);
 
+  static bool isQuickCheckNode(dynamic raw) {
+    if (raw is! Map) return false;
+    final String nav = (raw['navigation'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase()
+        .replaceFirst(RegExp(r'^/'), '');
+    final String name = (raw['name'] ?? '').toString().trim().toLowerCase();
+    return nav == 'quickcheck' || name == 'quickcheck' || name == 'quick check';
+  }
+
+  /// Resolves a numeric exam ID using the same conventions as examSplash:
+  /// explicit `exam_id`, first numeric entry in `keywords`/`keyword`, trailing
+  /// digits in `url`, or `id` when [item] is an exam payload rather than a tree node.
+  static int resolveNodeExamId(dynamic item) {
+    if (item is! Map) return 0;
+
+    final int direct = int.tryParse((item['exam_id'] ?? '').toString()) ?? 0;
+    if (direct > 0) return direct;
+
+    List<String> keywords = [];
+    if (item['keywords'] is List) {
+      keywords = List<String>.from(
+        (item['keywords'] as List).map((e) => e.toString().trim()),
+      );
+    } else if (item['keyword'] != null &&
+        item['keyword'].toString().trim().isNotEmpty) {
+      keywords = [item['keyword'].toString().trim()];
+    }
+    for (final kw in keywords) {
+      final int? parsed = int.tryParse(kw);
+      if (parsed != null && parsed > 0) return parsed;
+    }
+
+    final String url = (item['url'] ?? '').toString().trim();
+    if (url.isNotEmpty) {
+      final int? directUrl = int.tryParse(url);
+      if (directUrl != null && directUrl > 0) return directUrl;
+      final match = RegExp(r'(\d+)/?$').firstMatch(url);
+      if (match != null) {
+        final int? trailing = int.tryParse(match.group(1) ?? '');
+        if (trailing != null && trailing > 0) return trailing;
+      }
+    }
+
+    final bool looksLikeTreeNode = item.containsKey('children') ||
+        item.containsKey('show_in_app') ||
+        item.containsKey('app_order');
+    if (!looksLikeTreeNode && item['id'] != null) {
+      return int.tryParse(item['id'].toString()) ?? 0;
+    }
+    return 0;
+  }
+
   void _addExtraSectionFromNode(
     Map<String, dynamic> node,
     Set<String> handledKeys,
@@ -133,13 +187,16 @@ class HomeController extends GetxController {
       'orientation': orientation.isNotEmpty ? orientation : 'horizontal',
       'items': items,
       'app_order': parseAppOrder(node['app_order']),
+      'is_quickcheck': isQuickCheckNode(node),
+      'node': node,
     });
   }
 
   void _collectShowInAppNodes(
     List<dynamic> nodes,
-    Set<String> handledKeys,
-  ) {
+    Set<String> handledKeys, {
+    int depth = 0,
+  }) {
     for (final raw in sortByAppOrder(nodes)) {
       if (raw is! Map) continue;
       final node = Map<String, dynamic>.from(raw);
@@ -147,11 +204,11 @@ class HomeController extends GetxController {
       if (upper == 'LIVEEXAM' || upper == 'LIVE EXAMS' || upper.contains('NEWS') || upper.contains('STORY')) {
         continue;
       }
-      if (_isTruthy(node['show_in_app'])) {
+      if (_isTruthy(node['show_in_app']) || (depth == 0 && isQuickCheckNode(node))) {
         _addExtraSectionFromNode(node, handledKeys);
       }
       if (node['children'] is List && (node['children'] as List).isNotEmpty) {
-        _collectShowInAppNodes(node['children'] as List, handledKeys);
+        _collectShowInAppNodes(node['children'] as List, handledKeys, depth: depth + 1);
       }
     }
   }
@@ -201,7 +258,8 @@ class HomeController extends GetxController {
             final child = Map<String, dynamic>.from(rawChild);
             final String cName = (child['name'] ?? "").toString().trim().toUpperCase();
             final String orientation = (child['orientation'] ?? "").toString().trim().toLowerCase();
-            final bool forceExtra = _isTruthy(child['show_in_app']) && cName != 'EXAM' && cName != 'EXAMS' && !cName.contains('GUI1') && !cName.contains('ATTEMPT') && !cName.contains('BOOSTER') && !cName.contains('STUDY');
+            final bool isQc = isQuickCheckNode(child);
+            final bool forceExtra = isQc || (_isTruthy(child['show_in_app']) && cName != 'EXAM' && cName != 'EXAMS' && !cName.contains('GUI1') && !cName.contains('ATTEMPT') && !cName.contains('BOOSTER') && !cName.contains('STUDY'));
 
             if (!forceExtra && cName.contains("EXAM") && cName != "LIVEEXAM" && cName != "LIVE EXAMS") {
               handledKeys.add(_nodeKey(child));
@@ -276,7 +334,8 @@ class HomeController extends GetxController {
             if (rawChild is! Map) continue;
             final child = Map<String, dynamic>.from(rawChild);
             final String cName = (child['name'] ?? "").toString().trim().toUpperCase();
-            if (!cName.contains("EXAM") && 
+            if (isQuickCheckNode(child) ||
+                (!cName.contains("EXAM") &&
                 !cName.contains("GUI1") && 
                 !cName.contains("ATTEMPT") && 
                 !cName.contains("BOOSTER") && 
@@ -285,7 +344,7 @@ class HomeController extends GetxController {
                 !cName.contains("NEWSFEEDER") &&
                 !cName.contains("STORY") &&
                 cName != "LIVEEXAM" && 
-                cName != "LIVE EXAMS") {
+                cName != "LIVE EXAMS")) {
               _addExtraSectionFromNode(child, handledKeys);
             }
           }
@@ -481,6 +540,15 @@ class HomeController extends GetxController {
       return;
     }
 
+    if (nav.toLowerCase() == 'quickcheck' || nav.toLowerCase() == '/quickcheck') {
+      Get.toNamed('/quickcheck', arguments: {
+        'node': item,
+        'title': name,
+        'exam_id': resolveNodeExamId(item),
+      });
+      return;
+    }
+
     if (nav == 'examSplash' || nav == '/examSplash') {
       List<String> keywords = [];
       if (item["keywords"] != null) {
@@ -560,6 +628,12 @@ class HomeController extends GetxController {
       Get.toNamed('/dynamicExamList', arguments: {
         'endpoint': url,
         'title': item['name'] ?? '',
+      });
+    } else if (nav.toLowerCase() == 'quickcheck' || nav.toLowerCase() == '/quickcheck') {
+      Get.toNamed('/quickcheck', arguments: {
+        'node': item,
+        'title': item['name'] ?? 'Quick Check',
+        'exam_id': resolveNodeExamId(item),
       });
     } else if (nav == 'studyMode' || nav == '/studyMode') {
       Get.toNamed('/studyMode', arguments: {

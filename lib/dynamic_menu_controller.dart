@@ -240,6 +240,13 @@ class DynamicMenuController extends GetxController {
       if (nav == '/studyFull') Get.delete<StudyController>();
       if (nav == '/story') Get.delete<StoryController>();
 
+      if (nav.toLowerCase() == '/quickcheck') {
+        routeArgs['node'] = item;
+        routeArgs['exam_id'] = HomeController.resolveNodeExamId(item);
+        Get.toNamed('/quickcheck', arguments: routeArgs);
+        return;
+      }
+
       if (nav == '/examSplash') {
         int examId = routeArgs["id"] ?? 0;
         _fetchAndNavigateSplash(examId, item, title);
