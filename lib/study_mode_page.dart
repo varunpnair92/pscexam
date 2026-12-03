@@ -23,6 +23,7 @@ class StudyModeHelper {
     String? title,
     List<String>? summaryLines,
     List<dynamic>? pointByPoint,
+    bool strictPreloaded = false,
   }) {
     final cleanKw = keyword.trim();
     Get.toNamed('/studyMode', arguments: {
@@ -36,6 +37,7 @@ class StudyModeHelper {
       if (title != null) 'title': title,
       if (summaryLines != null) 'summaryLines': summaryLines,
       if (pointByPoint != null) 'pointByPoint': pointByPoint,
+      if (strictPreloaded) 'strictPreloaded': true,
     });
   }
 
@@ -1527,7 +1529,12 @@ class _StudyModePageState extends State<StudyModePage> {
       _pointByPoint = List<dynamic>.from(args['pointByPoint']);
     }
 
-    if (_keyword.isNotEmpty || _kid != null) {
+    final bool strictPreloaded = args['strictPreloaded'] == true &&
+        (_description.isNotEmpty ||
+            _summary.isNotEmpty ||
+            (_point != null && _point!.isNotEmpty) ||
+            _pointByPoint.isNotEmpty);
+    if (!strictPreloaded && (_keyword.isNotEmpty || _kid != null)) {
       _fetchStudyData();
     }
   }

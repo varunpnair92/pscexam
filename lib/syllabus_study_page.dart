@@ -2377,6 +2377,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
   List<String> _summaryLines = [];
   List<dynamic> _pointByPoint = [];
   List<Map<String, dynamic>> _children = [];
+  List<Map<String, dynamic>> _descendants = [];
   List<dynamic> _questions = [];
 
   Set<int> _completedIds = <int>{};
@@ -2471,6 +2472,12 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
                       .map((e) => Map<String, dynamic>.from(e))
                       .toList()
                   : [];
+              _descendants = (decoded['descendants'] is List)
+                  ? (decoded['descendants'] as List)
+                      .whereType<Map>()
+                      .map((e) => Map<String, dynamic>.from(e))
+                      .toList()
+                  : [];
               _questions = (decoded['questions'] is List)
                   ? List<dynamic>.from(decoded['questions'])
                   : [];
@@ -2515,12 +2522,17 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
 
   void _openChildOrStudyMode(String subKw) {
     final cleanSub = subKw.trim().toLowerCase();
-    final matchedChild = _children.firstWhereOrNull(
+    final List<Map<String, dynamic>> candidates = [
+      ..._children,
+      ..._descendants,
+      ...widget.orderedTopics,
+    ];
+    final matchedChild = candidates.firstWhereOrNull(
       (c) => (c['keyword'] ?? '').toString().trim().toLowerCase() == cleanSub,
     );
     if (matchedChild != null) {
       final int cid = int.tryParse((matchedChild['id'] ?? 0).toString()) ?? 0;
-      if (cid > 0) {
+      if (cid > 0 && cid != _currentTopicId) {
         Get.to(
           () => SyllabusTopicStudyPage(
             topicId: cid,
@@ -2532,10 +2544,8 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
           preventDuplicates: false,
           transition: Transition.cupertino,
         );
-        return;
       }
     }
-    StudyModeHelper.open(keyword: subKw, category: _keyword);
   }
 
   Future<void> _toggleDone() async {
@@ -3046,6 +3056,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
       pointByPoint: _pointByPoint,
       point: _point,
       title: topic,
+      strictPreloaded: true,
     );
   }
 
