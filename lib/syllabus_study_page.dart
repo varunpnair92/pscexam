@@ -130,8 +130,8 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
 
   Map<String, dynamic> _root = {};
   List<Map<String, dynamic>> _rawChapters = [];
-  List<Map<String, dynamic>> _displayChapters = [];
-  List<Map<String, dynamic>> _breadcrumbUnits = [];
+  List<Map<String, dynamic>> _navigationStack = [];
+  int _minBackDepth = 0;
   List<Map<String, dynamic>> _orderedStudyTopics = [];
   int _totalMappedQuestions = 0;
 
@@ -190,28 +190,146 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
 
   int get _rootId => int.tryParse((_root['id'] ?? 0).toString()) ?? 0;
 
+  Map<String, dynamic> get _currentScopeNode =>
+      _navigationStack.isEmpty ? _root : _navigationStack.last;
+
+  Map<String, dynamic>? get _currentScopeParent {
+    if (_navigationStack.isEmpty) return null;
+    if (_navigationStack.length == 1) return _root;
+    return _navigationStack[_navigationStack.length - 2];
+  }
+
+  List<Map<String, dynamic>> get _displayChapters =>
+      _navigationStack.isEmpty ? _rawChapters : _childrenOf(_currentScopeNode);
+
+  bool get _canStepBack => _navigationStack.length > _minBackDepth;
+
   List<Map<String, dynamic>> _childrenOf(Map<String, dynamic> node) {
     final raw = node['children'];
     if (raw is! List) return const [];
     return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
-  /// Unwraps single-chain wrapper folders (e.g. `LDC -> പൊതുവിജ്ഞാനം -> ചരിത്രം`)
-  /// into breadcrumb pills and promotes the actual chapter list cleanly to the top level.
-  void _prepareDisplayHierarchy(List<Map<String, dynamic>> rawChapters) {
-    final List<Map<String, dynamic>> crumbs = [];
+  /// True when a node acts as a sub-unit / folder containing its own branch of cards
+  /// (2+ child topics, or a nested chain with grandchildren). Single-child leaf
+  /// chapters expand cleanly inline without forcing an extra tap.
+  bool _isDrillableSection(Map<String, dynamic> node) {
+    final sub = _childrenOf(node);
+    if (sub.isEmpty) return false;
+    if (sub.length >= 2) return true;
+    return _childrenOf(sub.first).isNotEmpty;
+  }
+
+  List<Map<String, dynamic>> _leafNodesOf(Map<String, dynamic> node) {
+    final sub = _childrenOf(node);
+    if (sub.isEmpty) return [node];
+    final List<Map<String, dynamic>> leaves = [];
+    void walk(List<Map<String, dynamic>> list) {
+      for (final item in list) {
+        final nested = _childrenOf(item);
+        if (nested.isEmpty) {
+          leaves.add(item);
+        } else {
+          walk(nested);
+        }
+      }
+    }
+    walk(sub);
+    return leaves;
+  }
+
+  int _subtreeQuestionCount(Map<String, dynamic> node) {
+    final int nid = int.tryParse((node['id'] ?? 0).toString()) ?? 0;
+    if (nid > 0 && nid == _rootId && _totalMappedQuestions > 0) {
+      return _totalMappedQuestions;
+    }
+    final int? subQ = int.tryParse((node['subtree_question_count'] ?? '').toString());
+    if (subQ != null) return subQ;
+    final int q = int.tryParse((node['question_count'] ?? 0).toString()) ?? 0;
+    if (q > 0) return q;
+    int sum = 0;
+    for (final c in _childrenOf(node)) {
+      sum += _subtreeQuestionCount(c);
+    }
+    return sum;
+  }
+
+  /// Unwraps initial single-child container folders (e.g. `LDC -> പൊതുവിജ്ഞാനം -> ചരിത്രം`)
+  /// so the first multi-child branch opens immediately while retaining full breadcrumbs.
+  void _prepareInitialNavigation(List<Map<String, dynamic>> rawChapters) {
+    final List<Map<String, dynamic>> stack = [];
     List<Map<String, dynamic>> current = rawChapters;
 
     while (current.length == 1) {
       final onlyNode = current.first;
       final sub = _childrenOf(onlyNode);
       if (sub.isEmpty) break;
-      crumbs.add(onlyNode);
+      stack.add(onlyNode);
       current = sub;
     }
 
-    _breadcrumbUnits = crumbs;
-    _displayChapters = current;
+    _navigationStack = stack;
+    _minBackDepth = stack.length;
+  }
+
+  void _enterSection(Map<String, dynamic> section) {
+    if (_childrenOf(section).isEmpty) {
+      _openTopicStudy(section);
+      return;
+    }
+    setState(() {
+      _navigationStack = [..._navigationStack, section];
+      _expandedChapterIds.clear();
+      _searchCtrl.clear();
+      _searchQuery = '';
+      _buildOrderedStudyList(_displayChapters);
+    });
+  }
+
+  void _jumpToBreadcrumb(int crumbIndex) {
+    // crumbIndex 0 == _root (_navigationStack empty); i > 0 == _navigationStack.sublist(0, i)
+    final int targetLen = crumbIndex.clamp(0, _navigationStack.length);
+    setState(() {
+      _navigationStack = _navigationStack.sublist(0, targetLen);
+      if (targetLen < _minBackDepth) {
+        _minBackDepth = targetLen;
+      }
+      _expandedChapterIds.clear();
+      _searchCtrl.clear();
+      _searchQuery = '';
+      _buildOrderedStudyList(_displayChapters);
+    });
+  }
+
+  void _switchToSibling(Map<String, dynamic> sibling) {
+    if (_navigationStack.isEmpty) return;
+    final int sibId = int.tryParse((sibling['id'] ?? 0).toString()) ?? 0;
+    final int curId = int.tryParse((_navigationStack.last['id'] ?? 0).toString()) ?? 0;
+    if (sibId == curId) return;
+    setState(() {
+      _navigationStack = [
+        ..._navigationStack.sublist(0, _navigationStack.length - 1),
+        sibling,
+      ];
+      _expandedChapterIds.clear();
+      _searchCtrl.clear();
+      _searchQuery = '';
+      _buildOrderedStudyList(_displayChapters);
+    });
+  }
+
+  void _handleBackNavigation() {
+    if (_canStepBack) {
+      setState(() {
+        _navigationStack = _navigationStack.sublist(0, _navigationStack.length - 1);
+        _expandedChapterIds.clear();
+        _searchCtrl.clear();
+        _searchQuery = '';
+        _buildOrderedStudyList(_displayChapters);
+      });
+    } else {
+      Get.back();
+    }
   }
 
   void _buildOrderedStudyList(List<Map<String, dynamic>> nodes) {
@@ -286,7 +404,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
             setState(() {
               _root = rootMap;
               _rawChapters = parsedChapters;
-              _prepareDisplayHierarchy(parsedChapters);
+              _prepareInitialNavigation(parsedChapters);
               _buildOrderedStudyList(_displayChapters);
               _totalMappedQuestions =
                   int.tryParse((decoded['total_mapped_questions'] ?? 0).toString()) ?? 0;
@@ -356,7 +474,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
 
   bool get _hasAnyExpandable {
     for (final ch in _displayChapters) {
-      if (_childrenOf(ch).isNotEmpty) return true;
+      if (!_isDrillableSection(ch) && _childrenOf(ch).isNotEmpty) return true;
     }
     return false;
   }
@@ -364,7 +482,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
   bool get _allExpanded {
     final ids = <int>[];
     for (final ch in _displayChapters) {
-      if (_childrenOf(ch).isNotEmpty) {
+      if (!_isDrillableSection(ch) && _childrenOf(ch).isNotEmpty) {
         final id = int.tryParse((ch['id'] ?? 0).toString()) ?? 0;
         if (id > 0) ids.add(id);
       }
@@ -375,7 +493,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
   void _toggleExpandAll() {
     final ids = <int>[];
     for (final ch in _displayChapters) {
-      if (_childrenOf(ch).isNotEmpty) {
+      if (!_isDrillableSection(ch) && _childrenOf(ch).isNotEmpty) {
         final id = int.tryParse((ch['id'] ?? 0).toString()) ?? 0;
         if (id > 0) ids.add(id);
       }
@@ -429,86 +547,115 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
 
   @override
   Widget build(BuildContext context) {
+    final Map<String, dynamic> scopeNode = _currentScopeNode;
     final String bookTitle = (_root['keyword'] ?? _requestedTitle).toString();
-    final int rootDirectQ = int.tryParse((_root['question_count'] ?? 0).toString()) ?? 0;
-    final bool rootHasNote = _root['has_note'] == true;
+    final String scopeTitle = (scopeNode['keyword'] ?? bookTitle).toString();
+    final int scopeQCount = _subtreeQuestionCount(scopeNode);
+    final bool scopeHasNote = scopeNode['has_note'] == true;
     final List<Map<String, dynamic>> visibleChapters = _displayChapters
         .where((c) => _nodeMatchesQueryAndFilter(c, _searchQuery.trim()))
         .toList();
 
-    return Scaffold(
-      backgroundColor: _paperBg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildTopBar(bookTitle),
-            Expanded(
-              child: _isLoading
-                  ? const Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          CircularProgressIndicator(color: _green1),
-                          SizedBox(height: 14),
-                          Text(
-                            'Preparing your course book...',
-                            style: TextStyle(color: _inkMid, fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                    )
-                  : _errorMessage.isNotEmpty
-                      ? _buildErrorState()
-                      : RefreshIndicator(
-                          color: _green1,
-                          onRefresh: _fetchSyllabusBook,
-                          child: ListView(
-                            physics: const AlwaysScrollableScrollPhysics(
-                              parent: BouncingScrollPhysics(),
+    return PopScope(
+      canPop: !_canStepBack,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _canStepBack) {
+          _handleBackNavigation();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: _paperBg,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _buildTopBar(scopeTitle, bookTitle, scopeNode, scopeQCount),
+              Expanded(
+                child: _isLoading
+                    ? const Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            CircularProgressIndicator(color: _green1),
+                            SizedBox(height: 14),
+                            Text(
+                              'Preparing your course book...',
+                              style: TextStyle(color: _inkMid, fontWeight: FontWeight.w600),
                             ),
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
-                            children: [
-                              _buildHeroBookCard(bookTitle, rootDirectQ, rootHasNote),
-                              if (_lastOpened != null || _nextUnreadTopicId != null) ...[
-                                const SizedBox(height: 12),
-                                _buildSmartResumeStrip(),
-                              ],
-                              if (_breadcrumbUnits.isNotEmpty) ...[
-                                const SizedBox(height: 14),
-                                _buildUnitPathBanner(),
-                              ],
-                              const SizedBox(height: 12),
-                              _buildBookSearchBar(),
-                              const SizedBox(height: 10),
-                              _buildFilterPills(),
-                              const SizedBox(height: 16),
-                              _buildChaptersHeader(visibleChapters.length),
-                              const SizedBox(height: 10),
-                              if (visibleChapters.isEmpty)
-                                _buildEmptyChaptersState()
-                              else
-                                ...List.generate(visibleChapters.length, (i) {
-                                  return _buildLearningPathCard(
-                                    visibleChapters[i],
-                                    i + 1,
-                                    isLast: i == visibleChapters.length - 1,
-                                  );
-                                }),
-                            ],
-                          ),
+                          ],
                         ),
-            ),
-          ],
+                      )
+                    : _errorMessage.isNotEmpty
+                        ? _buildErrorState()
+                        : RefreshIndicator(
+                            color: _green1,
+                            onRefresh: _fetchSyllabusBook,
+                            child: ListView(
+                              physics: const AlwaysScrollableScrollPhysics(
+                                parent: BouncingScrollPhysics(),
+                              ),
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+                              children: [
+                                _buildHeroBookCard(
+                                  scopeTitle,
+                                  bookTitle,
+                                  scopeNode,
+                                  scopeQCount,
+                                  scopeHasNote,
+                                ),
+                                if (_lastOpened != null || _nextUnreadTopicId != null) ...[
+                                  const SizedBox(height: 12),
+                                  _buildSmartResumeStrip(),
+                                ],
+                                if (_navigationStack.isNotEmpty || _rawChapters.isNotEmpty) ...[
+                                  const SizedBox(height: 14),
+                                  _buildUnitPathBanner(),
+                                ],
+                                const SizedBox(height: 12),
+                                _buildBookSearchBar(),
+                                const SizedBox(height: 10),
+                                _buildFilterPills(),
+                                const SizedBox(height: 16),
+                                _buildChaptersHeader(visibleChapters),
+                                const SizedBox(height: 10),
+                                if (visibleChapters.isEmpty)
+                                  _buildEmptyChaptersState()
+                                else
+                                  ...List.generate(visibleChapters.length, (i) {
+                                    final item = visibleChapters[i];
+                                    if (_isDrillableSection(item)) {
+                                      return _buildSectionFolderCard(item, i + 1);
+                                    }
+                                    final bool isLast = i == visibleChapters.length - 1 ||
+                                        _isDrillableSection(visibleChapters[i + 1]);
+                                    return _buildLearningPathCard(
+                                      item,
+                                      i + 1,
+                                      isLast: isLast,
+                                    );
+                                  }),
+                              ],
+                            ),
+                          ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildTopBar(String title) {
+  Widget _buildTopBar(
+    String scopeTitle,
+    String bookTitle,
+    Map<String, dynamic> scopeNode,
+    int scopeQCount,
+  ) {
     final int doneLeaves = _orderedStudyTopics
         .where((t) => _completedIds.contains(int.tryParse((t['id'] ?? 0).toString()) ?? 0))
         .length;
     final int totalLeaves = _orderedStudyTopics.length;
+    final String subtitlePrefix =
+        _navigationStack.isNotEmpty && scopeTitle != bookTitle ? '$bookTitle • ' : '';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -519,7 +666,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
       child: Row(
         children: [
           IconButton(
-            onPressed: () => Get.back(),
+            onPressed: _handleBackNavigation,
             icon: const Icon(Icons.arrow_back_ios_new_rounded, color: _inkDark, size: 20),
           ),
           Container(
@@ -536,7 +683,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  title,
+                  scopeTitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -547,8 +694,10 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                 ),
                 Text(
                   totalLeaves > 0
-                      ? '$doneLeaves of $totalLeaves lessons completed'
+                      ? '$subtitlePrefix$doneLeaves of $totalLeaves lessons completed'
                       : 'Course Syllabus Book',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: _inkMid,
                     fontSize: 11,
@@ -558,9 +707,9 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
               ],
             ),
           ),
-          if (_rawChapters.isNotEmpty && _totalMappedQuestions > 0)
+          if (_rawChapters.isNotEmpty && scopeQCount > 0)
             TextButton.icon(
-              onPressed: () => _openTopicStudy(_root, initialTab: 2),
+              onPressed: () => _openTopicStudy(scopeNode, initialTab: 2),
               icon: const Icon(Icons.bolt_rounded, size: 16),
               label: const Text('Mock'),
               style: TextButton.styleFrom(
@@ -575,13 +724,31 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     );
   }
 
-  Widget _buildHeroBookCard(String bookTitle, int rootDirectQ, bool rootHasNote) {
+  Widget _buildHeroBookCard(
+    String scopeTitle,
+    String bookTitle,
+    Map<String, dynamic> scopeNode,
+    int scopeQCount,
+    bool scopeHasNote,
+  ) {
     final int totalLeaves = _orderedStudyTopics.length;
     final int doneLeaves = _orderedStudyTopics
         .where((t) => _completedIds.contains(int.tryParse((t['id'] ?? 0).toString()) ?? 0))
         .length;
     final double progress = totalLeaves > 0 ? (doneLeaves / totalLeaves).clamp(0.0, 1.0) : 0.0;
     final int pct = (progress * 100).round();
+
+    final int directCount = _displayChapters.length;
+    final int drillableCount = _displayChapters.where(_isDrillableSection).length;
+    final String firstStatLabel = drillableCount > 0 && totalLeaves > directCount
+        ? '$directCount Units • $totalLeaves Lessons'
+        : '$directCount Lessons';
+    final String headerTag = _navigationStack.isEmpty
+        ? 'STRUCTURED STUDY BOOK'
+        : '${bookTitle.toUpperCase()} • SYLLABUS UNIT';
+    final String combinedCtaLabel = _navigationStack.isEmpty
+        ? 'Full Course Overview & Combined Exam ($scopeQCount Qs)'
+        : 'Combined $scopeTitle Notes & Exam ($scopeQCount Qs)';
 
     return Container(
       decoration: BoxDecoration(
@@ -628,9 +795,11 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                               color: Colors.white.withValues(alpha: 0.18),
                               borderRadius: BorderRadius.circular(20),
                             ),
-                            child: const Text(
-                              'STRUCTURED STUDY BOOK',
-                              style: TextStyle(
+                            child: Text(
+                              headerTag,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10,
                                 fontWeight: FontWeight.w800,
@@ -640,7 +809,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            bookTitle,
+                            scopeTitle,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 23,
@@ -655,11 +824,11 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                             children: [
                               _coverStatChip(
                                 Icons.auto_awesome_mosaic_rounded,
-                                '${_displayChapters.length} Chapters',
+                                firstStatLabel,
                               ),
                               _coverStatChip(
                                 Icons.quiz_rounded,
-                                '$_totalMappedQuestions Qs',
+                                '$scopeQCount Qs',
                               ),
                             ],
                           ),
@@ -712,10 +881,10 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                     ],
                   ],
                 ),
-                if (rootDirectQ > 0 || rootHasNote) ...[
+                if (scopeQCount > 0 || scopeHasNote) ...[
                   const SizedBox(height: 14),
                   InkWell(
-                    onTap: () => _openTopicStudy(_root, initialTab: rootHasNote ? 0 : 1),
+                    onTap: () => _openTopicStudy(scopeNode, initialTab: scopeHasNote ? 0 : 1),
                     borderRadius: BorderRadius.circular(13),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -730,7 +899,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                           const SizedBox(width: 9),
                           Expanded(
                             child: Text(
-                              'Full Course Overview & Combined Exam ($rootDirectQ Qs)',
+                              combinedCtaLabel,
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 12.5,
@@ -753,15 +922,25 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
   }
 
   Widget _buildSmartResumeStrip() {
-    final Map<String, dynamic>? targetNode = _lastOpened ??
-        _orderedStudyTopics.firstWhereOrNull(
-          (t) => (int.tryParse((t['id'] ?? 0).toString()) ?? 0) == _nextUnreadTopicId,
-        );
+    final Set<int> scopeTopicIds = _orderedStudyTopics
+        .map((t) => int.tryParse((t['id'] ?? 0).toString()) ?? 0)
+        .where((id) => id > 0)
+        .toSet();
+    final int lastOpenedId = _lastOpened != null
+        ? (int.tryParse((_lastOpened!['id'] ?? 0).toString()) ?? 0)
+        : 0;
+    final bool lastInScope = lastOpenedId > 0 && scopeTopicIds.contains(lastOpenedId);
+
+    final Map<String, dynamic>? targetNode = lastInScope
+        ? _lastOpened
+        : _orderedStudyTopics.firstWhereOrNull(
+            (t) => (int.tryParse((t['id'] ?? 0).toString()) ?? 0) == _nextUnreadTopicId,
+          );
     if (targetNode == null) return const SizedBox.shrink();
 
     final String kw = (targetNode['keyword'] ?? '').toString().trim();
     if (kw.isEmpty) return const SizedBox.shrink();
-    final bool isResume = _lastOpened != null;
+    final bool isResume = lastInScope;
 
     return InkWell(
       onTap: () => _openTopicStudy(targetNode),
@@ -856,57 +1035,175 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
   }
 
   Widget _buildUnitPathBanner() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      child: Row(
-        children: [
-          for (int i = 0; i < _breadcrumbUnits.length; i++) ...[
-            if (i > 0)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: Icon(Icons.chevron_right_rounded, size: 16, color: _inkMid),
-              ),
-            InkWell(
-              onTap: () => _openTopicStudy(_breadcrumbUnits[i], initialTab: 1),
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: i == _breadcrumbUnits.length - 1
-                      ? _green1.withValues(alpha: 0.12)
-                      : _sheetBg,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: i == _breadcrumbUnits.length - 1
-                        ? _green1.withValues(alpha: 0.35)
-                        : Colors.brown.withValues(alpha: 0.15),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      i == 0 ? Icons.menu_book_rounded : Icons.category_rounded,
-                      size: 13,
-                      color: _green1,
+    final List<Map<String, dynamic>> crumbs = [
+      if (_root.isNotEmpty) _root,
+      ..._navigationStack,
+    ];
+    final Map<String, dynamic>? parentNode = _currentScopeParent;
+    final List<Map<String, dynamic>> siblings =
+        parentNode != null ? _childrenOf(parentNode) : const [];
+    final int currentId = int.tryParse((_currentScopeNode['id'] ?? 0).toString()) ?? 0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (crumbs.length > 1)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: [
+                for (int i = 0; i < crumbs.length; i++) ...[
+                  if (i > 0)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Icon(Icons.chevron_right_rounded, size: 16, color: _inkMid),
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      (_breadcrumbUnits[i]['keyword'] ?? '').toString(),
-                      style: const TextStyle(
-                        color: _inkDark,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
+                  InkWell(
+                    onTap: i == crumbs.length - 1 ? null : () => _jumpToBreadcrumb(i),
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: i == crumbs.length - 1
+                            ? _green1.withValues(alpha: 0.12)
+                            : _sheetBg,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: i == crumbs.length - 1
+                              ? _green1.withValues(alpha: 0.4)
+                              : Colors.brown.withValues(alpha: 0.16),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            i == 0
+                                ? Icons.menu_book_rounded
+                                : (i == crumbs.length - 1
+                                    ? Icons.folder_open_rounded
+                                    : Icons.category_rounded),
+                            size: 13,
+                            color: _green1,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            (crumbs[i]['keyword'] ?? '').toString(),
+                            style: TextStyle(
+                              color: i == crumbs.length - 1 ? _green1 : _inkDark,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
+        if (siblings.length >= 2) ...[
+          if (crumbs.length > 1) const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: [
+                for (int idx = 0; idx < siblings.length; idx++) ...[
+                  Builder(
+                    builder: (_) {
+                      final sib = siblings[idx];
+                      final int sibId = int.tryParse((sib['id'] ?? 0).toString()) ?? 0;
+                      final bool active = sibId == currentId;
+                      final int sibChildrenCount = _childrenOf(sib).length;
+                      final int sibQ = _subtreeQuestionCount(sib);
+                      final String meta = sibChildrenCount > 0
+                          ? '$sibChildrenCount'
+                          : (sibQ > 0 ? '${sibQ}Q' : '');
+
+                      return Padding(
+                        padding: EdgeInsets.only(right: idx < siblings.length - 1 ? 8 : 0),
+                        child: InkWell(
+                          onTap: active ? null : () => _switchToSibling(sib),
+                          borderRadius: BorderRadius.circular(14),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: active ? _green1 : _sheetBg,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: active
+                                    ? _green1
+                                    : Colors.black.withValues(alpha: 0.1),
+                              ),
+                              boxShadow: active
+                                  ? [
+                                      BoxShadow(
+                                        color: _green1.withValues(alpha: 0.2),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  sibChildrenCount > 0
+                                      ? Icons.folder_copy_rounded
+                                      : Icons.article_outlined,
+                                  size: 13.5,
+                                  color: active ? Colors.white : _green1,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  (sib['keyword'] ?? '').toString(),
+                                  style: TextStyle(
+                                    color: active ? Colors.white : _inkDark,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (meta.isNotEmpty) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: active
+                                          ? Colors.white.withValues(alpha: 0.22)
+                                          : _green1.withValues(alpha: 0.1),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      meta,
+                                      style: TextStyle(
+                                        color: active ? Colors.white : _green1,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
-      ),
+      ],
     );
   }
 
@@ -936,6 +1233,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
   }
 
   Widget _buildBookSearchBar() {
+    final String scopeName = (_currentScopeNode['keyword'] ?? '').toString().trim();
     return Container(
       constraints: const BoxConstraints(minHeight: 46),
       decoration: BoxDecoration(
@@ -955,7 +1253,9 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
         onChanged: (val) => setState(() => _searchQuery = val),
         style: const TextStyle(color: _inkDark, fontSize: 14, fontWeight: FontWeight.w500),
         decoration: InputDecoration(
-          hintText: 'Search chapters or lessons...',
+          hintText: scopeName.isNotEmpty
+              ? 'Search in $scopeName...'
+              : 'Search chapters or lessons...',
           hintStyle: TextStyle(color: Colors.grey.shade500, fontSize: 13),
           prefixIcon: const Icon(Icons.search_rounded, color: _green1, size: 20),
           suffixIcon: _searchQuery.isNotEmpty
@@ -975,7 +1275,13 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
   }
 
   Widget _buildFilterPills() {
-    final int bmCount = _bookmarkedIds.length;
+    final Set<int> scopeLeafIds = _orderedStudyTopics
+        .map((t) => int.tryParse((t['id'] ?? 0).toString()) ?? 0)
+        .where((id) => id > 0)
+        .toSet();
+    final int bmCount = scopeLeafIds.isNotEmpty
+        ? _bookmarkedIds.where(scopeLeafIds.contains).length
+        : _bookmarkedIds.length;
     final int unreadCount = _orderedStudyTopics
         .where((t) => !_completedIds.contains(int.tryParse((t['id'] ?? 0).toString()) ?? 0))
         .length;
@@ -1031,14 +1337,27 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     );
   }
 
-  Widget _buildChaptersHeader(int count) {
+  Widget _buildChaptersHeader(List<Map<String, dynamic>> visibleChapters) {
+    final int count = visibleChapters.length;
+    final int drillableCount = visibleChapters.where(_isDrillableSection).length;
+    final String heading = drillableCount == count && count > 0
+        ? 'SECTIONS & UNITS'
+        : (drillableCount > 0 ? 'UNITS & LESSONS' : 'CHAPTERS & LESSONS');
+    final String countLabel = drillableCount == count && count > 0
+        ? '$count ${count == 1 ? 'section' : 'sections'}'
+        : '$count ${count == 1 ? 'chapter' : 'chapters'}';
+
     return Row(
       children: [
-        const Icon(Icons.route_rounded, color: _green1, size: 19),
+        Icon(
+          drillableCount > 0 ? Icons.account_tree_rounded : Icons.route_rounded,
+          color: _green1,
+          size: 19,
+        ),
         const SizedBox(width: 8),
-        const Text(
-          'CHAPTERS & LESSONS',
-          style: TextStyle(
+        Text(
+          heading,
+          style: const TextStyle(
             color: _inkDark,
             fontSize: 12.5,
             fontWeight: FontWeight.w800,
@@ -1068,7 +1387,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
           )
         else
           Text(
-            '$count chapters',
+            countLabel,
             style: const TextStyle(
               color: _inkMid,
               fontSize: 12,
@@ -1076,6 +1395,255 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildSectionFolderCard(Map<String, dynamic> section, int indexNumber) {
+    final String title = (section['keyword'] ?? '').toString();
+    final List<Map<String, dynamic>> rawDirectChildren = _childrenOf(section);
+    final List<Map<String, dynamic>> matchingChildren = rawDirectChildren
+        .where((c) => _nodeMatchesQueryAndFilter(c, _searchQuery.trim()))
+        .toList();
+    final List<Map<String, dynamic>> previewChildren =
+        matchingChildren.isNotEmpty ? matchingChildren : rawDirectChildren;
+
+    final List<Map<String, dynamic>> allLeaves = _leafNodesOf(section);
+    final int totalLeaves = allLeaves.length;
+    final int doneLeaves = allLeaves
+        .where((t) => _completedIds.contains(int.tryParse((t['id'] ?? 0).toString()) ?? 0))
+        .length;
+    final double progress = totalLeaves > 0 ? (doneLeaves / totalLeaves).clamp(0.0, 1.0) : 0.0;
+    final bool isDone = totalLeaves > 0 && doneLeaves == totalLeaves;
+
+    final int subtreeQ = _subtreeQuestionCount(section);
+    final bool childrenAreFolders = rawDirectChildren.any(_isDrillableSection);
+    final String childUnitLabel = childrenAreFolders
+        ? '${rawDirectChildren.length} ${rawDirectChildren.length == 1 ? 'Section' : 'Sections'}'
+        : '${rawDirectChildren.length} ${rawDirectChildren.length == 1 ? 'Lesson' : 'Lessons'}';
+    final String secNoStr = indexNumber.toString().padLeft(2, '0');
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: _sheetBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isDone
+              ? _green1.withValues(alpha: 0.45)
+              : _green1.withValues(alpha: 0.18),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.045),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => _enterSection(section),
+        child: Padding(
+          padding: const EdgeInsets.all(15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: isDone
+                            ? const [_green1, _green2]
+                            : [
+                                _green1.withValues(alpha: 0.14),
+                                _green2.withValues(alpha: 0.18),
+                              ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _green1.withValues(alpha: isDone ? 0.0 : 0.25),
+                      ),
+                    ),
+                    child: isDone
+                        ? const Icon(Icons.check_rounded, color: Colors.white, size: 20)
+                        : Text(
+                            secNoStr,
+                            style: const TextStyle(
+                              color: _green1,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            color: _inkDark,
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                            height: 1.25,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          totalLeaves > 0
+                              ? '$doneLeaves/$totalLeaves lessons completed'
+                              : childUnitLabel,
+                          style: const TextStyle(
+                            color: _inkMid,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: _green1.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.arrow_forward_rounded,
+                      color: _green1,
+                      size: 18,
+                    ),
+                  ),
+                ],
+              ),
+              if (previewChildren.isNotEmpty) ...[
+                const SizedBox(height: 11),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final child in previewChildren.take(3))
+                      Container(
+                        constraints: const BoxConstraints(maxWidth: 220),
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _paperBg,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.brown.withValues(alpha: 0.12)),
+                        ),
+                        child: Text(
+                          (child['keyword'] ?? '').toString(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: _inkDark,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    if (previewChildren.length > 3)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _green1.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '+${previewChildren.length - 3} more',
+                          style: const TextStyle(
+                            color: _green1,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+              if (totalLeaves > 0) ...[
+                const SizedBox(height: 11),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 5,
+                    backgroundColor: Colors.grey.shade200,
+                    valueColor: const AlwaysStoppedAnimation<Color>(_green1),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 11),
+              Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        _miniBadge(
+                          childrenAreFolders
+                              ? Icons.account_tree_outlined
+                              : Icons.layers_outlined,
+                          childUnitLabel,
+                          const Color(0xFF7C3AED),
+                        ),
+                        if (subtreeQ > 0)
+                          _miniBadge(
+                            Icons.quiz_outlined,
+                            '$subtreeQ Qs',
+                            _green1,
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (subtreeQ > 0)
+                    InkWell(
+                      onTap: () => _openTopicStudy(section, initialTab: 2),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _green1.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.bolt_rounded, size: 13, color: _green1),
+                            SizedBox(width: 3),
+                            Text(
+                              'Quiz',
+                              style: TextStyle(
+                                color: _green1,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
