@@ -937,7 +937,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
 
   Widget _buildBookSearchBar() {
     return Container(
-      height: 46,
+      constraints: const BoxConstraints(minHeight: 46),
       decoration: BoxDecoration(
         color: _sheetBg,
         borderRadius: BorderRadius.circular(14),
@@ -987,45 +987,46 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
       (3, bmCount > 0 ? 'Starred ($bmCount)' : 'Starred', Icons.star_rounded),
     ];
 
-    return SizedBox(
-      height: 36,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: pills.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, idx) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      child: Row(
+        children: List.generate(pills.length, (idx) {
           final (id, label, icon) = pills[idx];
           final bool active = _selectedFilter == id;
-          return GestureDetector(
-            onTap: () => setState(() => _selectedFilter = id),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: active ? _green1 : _sheetBg,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: active ? _green1 : Colors.black.withValues(alpha: 0.1),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 14, color: active ? Colors.white : _inkMid),
-                  const SizedBox(width: 5),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: active ? Colors.white : _inkDark,
-                      fontSize: 12,
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                    ),
+          return Padding(
+            padding: EdgeInsets.only(right: idx < pills.length - 1 ? 8 : 0),
+            child: GestureDetector(
+              onTap: () => setState(() => _selectedFilter = id),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: active ? _green1 : _sheetBg,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: active ? _green1 : Colors.black.withValues(alpha: 0.1),
                   ),
-                ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 14, color: active ? Colors.white : _inkMid),
+                    const SizedBox(width: 5),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        color: active ? Colors.white : _inkDark,
+                        fontSize: 12,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
-        },
+        }),
       ),
     );
   }
@@ -1670,7 +1671,7 @@ class _RecallFlashcardsStripState extends State<_RecallFlashcardsStrip> {
           if (!_collapsed) ...[
             const SizedBox(height: 10),
             SizedBox(
-              height: 114,
+              height: 124,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 physics: const BouncingScrollPhysics(),
@@ -2669,31 +2670,49 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
 
   Widget _buildSubTopicsStrip() {
     return Container(
-      height: 42,
-      color: Colors.white.withValues(alpha: 0.6),
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+      width: double.infinity,
+      color: Colors.white.withValues(alpha: 0.7),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        itemCount: _children.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final ch = _children[index];
-          final String cName = (ch['keyword'] ?? '').toString();
-          return ActionChip(
-            backgroundColor: Colors.white,
-            side: BorderSide(color: AppTheme.primary.withValues(alpha: 0.25)),
-            avatar: const Icon(Icons.menu_book_rounded, size: 14, color: AppTheme.primary),
-            label: Text(
-              cName,
-              style: const TextStyle(
-                color: AppTheme.textDark,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: List.generate(_children.length, (index) {
+            final ch = _children[index];
+            final String cName = (ch['keyword'] ?? '').toString();
+            return Padding(
+              padding: EdgeInsets.only(right: index < _children.length - 1 ? 8 : 0),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => _openChildOrStudyMode(cName),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppTheme.primary.withValues(alpha: 0.25)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.menu_book_rounded, size: 14, color: AppTheme.primary),
+                      const SizedBox(width: 6),
+                      Text(
+                        cName,
+                        style: const TextStyle(
+                          color: AppTheme.textDark,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-            onPressed: () => _openChildOrStudyMode(cName),
-          );
-        },
+            );
+          }),
+        ),
       ),
     );
   }
@@ -3050,75 +3069,78 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(32),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-              border: Border.all(color: AppTheme.primary.withValues(alpha: 0.15), width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: AppTheme.primary.withValues(alpha: 0.1),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+    return Center(
+      child: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(32),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppTheme.primary.withValues(alpha: 0.15), width: 2),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppTheme.primary.withValues(alpha: 0.1),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: const Icon(Icons.rocket_launch_rounded, size: 64, color: AppTheme.primary),
             ),
-            child: const Icon(Icons.rocket_launch_rounded, size: 64, color: AppTheme.primary),
-          ),
-          const SizedBox(height: 32),
-          const Text(
-            'Ready for a Challenge?',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0D3320)),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Test your knowledge with a practice session based on these ${_questions.length} questions.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.grey.shade600, fontSize: 15, height: 1.5),
-          ),
-          const SizedBox(height: 44),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: () {
-                  Get.toNamed('/studyExam', arguments: _questions.toList());
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text('Start Practice Mode', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                    SizedBox(width: 8),
-                    Icon(Icons.rocket_launch_rounded, size: 18),
-                  ],
+            const SizedBox(height: 28),
+            const Text(
+              'Ready for a Challenge?',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0D3320)),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Test your knowledge with a practice session based on these ${_questions.length} questions.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.grey.shade600, fontSize: 15, height: 1.5),
+            ),
+            const SizedBox(height: 36),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Get.toNamed('/studyExam', arguments: _questions.toList());
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text('Start Practice Mode', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                      SizedBox(width: 8),
+                      Icon(Icons.rocket_launch_rounded, size: 18),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Practice makes perfect! 🎯',
-            style: TextStyle(
-              color: AppTheme.primary.withValues(alpha: 0.7),
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+            const SizedBox(height: 16),
+            Text(
+              'Practice makes perfect! 🎯',
+              style: TextStyle(
+                color: AppTheme.primary.withValues(alpha: 0.7),
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
