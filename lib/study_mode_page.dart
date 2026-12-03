@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'app_config.dart';
 import 'math_formula.dart';
 import 'smart_explanation_card.dart';
+import 'smart_note_parser.dart';
 import 'read_mode_page.dart';
 import 'study_controller.dart';
 import 'summary_card_model.dart';
@@ -379,8 +380,8 @@ class _ClassifiedStudyContentWidgetState
           ),
         ],
 
-        // ─── Category Filter Chips (when `# Category #` headings exist) ─
-        if (allCategoryNames.isNotEmpty && !showQuickFactsOnly) ...[
+        // ─── Category Filter Chips (only when 2+ `# Category #` headings exist) ─
+        if (allCategoryNames.length > 1 && !showQuickFactsOnly) ...[
           const SizedBox(height: 10),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -399,8 +400,8 @@ class _ClassifiedStudyContentWidgetState
 
         const SizedBox(height: 14),
 
-        // ─── Core Point Spotlight (if API provided single-line `point`) ─
-        if (hasPoint) ...[
+        // ─── Core Point Spotlight (skip if already duplicated in summary) ─
+        if (hasPoint && !_isPointRedundantWithSummary(widget.point!, widget.summary, widget.summaryLines)) ...[
           _buildKeyPointSpotlight(widget.point!.trim(), primaryAccent),
           const SizedBox(height: 14),
         ],
@@ -745,15 +746,38 @@ class _ClassifiedStudyContentWidgetState
     );
   }
 
+  bool _isPointRedundantWithSummary(
+    String pointText,
+    String summaryText,
+    List<String> summaryLines,
+  ) {
+    final normPt = SmartNoteParser.normalizeForDedup(pointText);
+    if (normPt.isEmpty) return true;
+    final combinedSummary = summaryText.trim().isNotEmpty
+        ? summaryText
+        : summaryLines.join(' ');
+    final normSum = SmartNoteParser.normalizeForDedup(combinedSummary);
+    if (normSum.isEmpty) return false;
+    return normPt.length > 90 && (normSum.contains(normPt) || normPt.contains(normSum));
+  }
+
   Widget _buildKeyPointSpotlight(String pointText, Color accent) {
+    final List<String> rawParts = pointText.contains(';') || pointText.contains('|')
+        ? SmartNoteParser.splitDenseLineIntoPoints(pointText)
+        : (pointText.length > 90 &&
+                SmartNoteParser.splitTopLevel(pointText, ',', respectQuotes: true).length >= 2)
+            ? SmartNoteParser.splitTopLevel(pointText, ',', respectQuotes: true)
+            : [pointText];
+    final bool isMulti = rawParts.length > 1;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
+        gradient: const LinearGradient(
           colors: [
-            const Color(0xFFFEF3C7),
-            const Color(0xFFFFFBEB),
+            Color(0xFFFEF3C7),
+            Color(0xFFFFFBEB),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -777,25 +801,71 @@ class _ClassifiedStudyContentWidgetState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'ONE-LINE KEY POINT • പ്രധാന പോയിന്റ്',
-                  style: TextStyle(
+                Text(
+                  isMulti
+                      ? 'KEY POINTS • പ്രധാന പോയിന്റുകൾ (${rawParts.length})'
+                      : 'ONE-LINE KEY POINT • പ്രധാന പോയിന്റ്',
+                  style: const TextStyle(
                     color: Color(0xFFB45309),
                     fontSize: 10.5,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 0.4,
                   ),
                 ),
-                const SizedBox(height: 4),
-                MathText(
-                  text: pointText,
-                  style: const TextStyle(
-                    color: Color(0xFF451A03),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    height: 1.45,
+                const SizedBox(height: 6),
+                if (!isMulti)
+                  MathText(
+                    text: pointText,
+                    style: const TextStyle(
+                      color: Color(0xFF451A03),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      height: 1.45,
+                    ),
+                  )
+                else
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (int i = 0; i < rawParts.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 6),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 19,
+                              height: 19,
+                              margin: const EdgeInsets.only(top: 1, right: 7),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF59E0B).withValues(alpha: 0.22),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '${i + 1}',
+                                style: const TextStyle(
+                                  color: Color(0xFF92400E),
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: MathText(
+                                text: rawParts[i],
+                                style: const TextStyle(
+                                  color: Color(0xFF451A03),
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.42,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
                   ),
-                ),
               ],
             ),
           ),

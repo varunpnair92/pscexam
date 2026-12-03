@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'smart_note_parser.dart';
 
 class SummaryItem {
   final String label;
@@ -192,36 +193,117 @@ class SummaryCardModel {
     }
 
     flushCurrent();
-    return cards;
+
+    // Merge/deduplicate identical category cards (e.g. duplicate # Title # blocks from API)
+    final Map<String, SummaryCardModel> mergedByTitle = {};
+    final List<String> titleOrder = [];
+    for (final c in cards) {
+      final normTitle = SmartNoteParser.normalizeForDedup(c.cleanTitle);
+      if (!mergedByTitle.containsKey(normTitle)) {
+        mergedByTitle[normTitle] = c;
+        titleOrder.add(normTitle);
+      } else {
+        final existing = mergedByTitle[normTitle]!;
+        final seenItems = existing.items
+            .map((it) => SmartNoteParser.normalizeForDedup(it.rawText))
+            .toSet();
+        final combinedItems = [...existing.items];
+        for (final it in c.items) {
+          final normIt = SmartNoteParser.normalizeForDedup(it.rawText);
+          if (normIt.isNotEmpty && !seenItems.contains(normIt)) {
+            seenItems.add(normIt);
+            combinedItems.add(it);
+          }
+        }
+        mergedByTitle[normTitle] = SummaryCardModel(
+          title: existing.title,
+          items: combinedItems,
+          rawBlock: existing.rawBlock,
+        );
+      }
+    }
+
+    return [for (final k in titleOrder) mergedByTitle[k]!];
   }
 
   static void _addBlockFromLines(List<SummaryCardModel> cards, List<String> lines) {
     if (lines.isEmpty) return;
     final title = lines.first;
     final List<SummaryItem> items = [];
+    final Set<String> seenItemNorms = {};
 
-    for (int i = 1; i < lines.length; i++) {
-      final line = lines[i];
-      if (line.contains(' - ')) {
-        final idx = line.indexOf(' - ');
+    void addRawPoint(String rawPoint) {
+      final norm = SmartNoteParser.normalizeForDedup(rawPoint);
+      if (norm.isEmpty || seenItemNorms.contains(norm)) return;
+      seenItemNorms.add(norm);
+
+      final parsed = SmartNoteParser.parsePointChunk(rawPoint);
+      if (parsed.isGroup) {
+        final header = parsed.badge.isNotEmpty
+            ? '${parsed.title} (${parsed.badge})'
+            : parsed.title;
+        final bullets = parsed.items.map((it) {
+          if (it.hasStructuredParts) {
+            return it.badge.isNotEmpty
+                ? '${it.label} (${it.badge}) — ${it.detail}'
+                : '${it.label} — ${it.detail}';
+          }
+          return it.badge.isNotEmpty && it.detail.isNotEmpty
+              ? '${it.badge}: ${it.detail}'
+              : it.rawText;
+        }).join('\n• ');
         items.add(SummaryItem(
-          label: line.substring(0, idx).trim(),
-          value: line.substring(idx + 3).trim(),
-          rawText: line,
+          label: header,
+          value: '• $bullets',
+          rawText: rawPoint,
         ));
-      } else if (line.contains(' : ')) {
-        final idx = line.indexOf(' : ');
+        return;
+      }
+
+      final single = parsed.singleItem;
+      if (single != null && single.hasStructuredParts) {
+        final label = single.badge.isNotEmpty
+            ? '${single.label} (${single.badge})'
+            : single.label;
         items.add(SummaryItem(
-          label: line.substring(0, idx).trim(),
-          value: line.substring(idx + 3).trim(),
-          rawText: line,
+          label: label,
+          value: single.detail,
+          rawText: rawPoint,
+        ));
+      } else if (single != null &&
+          single.badge.isNotEmpty &&
+          single.detail.isNotEmpty) {
+        items.add(SummaryItem(
+          label: single.badge,
+          value: single.detail,
+          rawText: rawPoint,
+        ));
+      } else if (rawPoint.contains(' - ')) {
+        final idx = rawPoint.indexOf(' - ');
+        items.add(SummaryItem(
+          label: rawPoint.substring(0, idx).trim(),
+          value: rawPoint.substring(idx + 3).trim(),
+          rawText: rawPoint,
+        ));
+      } else if (rawPoint.contains(' : ')) {
+        final idx = rawPoint.indexOf(' : ');
+        items.add(SummaryItem(
+          label: rawPoint.substring(0, idx).trim(),
+          value: rawPoint.substring(idx + 3).trim(),
+          rawText: rawPoint,
         ));
       } else {
         items.add(SummaryItem(
-          label: line,
+          label: rawPoint,
           value: null,
-          rawText: line,
+          rawText: rawPoint,
         ));
+      }
+    }
+
+    for (int i = 1; i < lines.length; i++) {
+      for (final pt in SmartNoteParser.splitDenseLineIntoPoints(lines[i])) {
+        addRawPoint(pt);
       }
     }
 

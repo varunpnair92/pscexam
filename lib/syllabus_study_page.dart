@@ -1,13 +1,16 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_config.dart';
 import 'app_theme.dart';
 import 'auth_controller.dart';
+import 'math_formula.dart';
 import 'modern_study_card.dart';
 import 'read_mode_page.dart';
+import 'smart_note_parser.dart';
 import 'study_mode_page.dart';
 
 /// Local persistence for per-course progress, bookmarks, last-opened topic, and reading prefs.
@@ -2478,9 +2481,23 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
                       .map((e) => Map<String, dynamic>.from(e))
                       .toList()
                   : [];
-              _questions = (decoded['questions'] is List)
+              final rawQuestions = (decoded['questions'] is List)
                   ? List<dynamic>.from(decoded['questions'])
-                  : [];
+                  : <dynamic>[];
+              final parsedForScope = SmartNoteParser.parseSyllabusStudyData(
+                topicTitle: _keyword,
+                description: _description,
+                summary: _summary,
+                summaryLines: _summaryLines,
+                point: _point,
+                apiPointByPoint: _pointByPoint,
+              );
+              _questions = SmartNoteParser.filterLeakedLeafQuestions(
+                topicTitle: _keyword,
+                parsedNote: parsedForScope,
+                questions: rawQuestions,
+                isLeaf: _children.isEmpty && _descendants.isEmpty,
+              );
               _isLoading = false;
             });
             await _SyllabusProgressStore.setLastOpened(
@@ -2914,9 +2931,15 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
                               tabs: [
                                 const Tab(text: 'Note'),
                                 Tab(
-                                  text: _questions.isNotEmpty
-                                      ? 'Questions (${_questions.length})'
-                                      : 'Questions',
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      _questions.isNotEmpty
+                                          ? 'Questions (${_questions.length})'
+                                          : 'Questions',
+                                      maxLines: 1,
+                                    ),
+                                  ),
                                 ),
                                 const Tab(text: 'Exam'),
                               ],
@@ -3525,6 +3548,15 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
     }
 
     final media = MediaQuery.of(context);
+    final SmartParsedStudyNote parsed = SmartNoteParser.parseSyllabusStudyData(
+      topicTitle: topicName,
+      description: _description,
+      summary: _summary,
+      summaryLines: _summaryLines,
+      point: _point,
+      apiPointByPoint: _pointByPoint,
+    );
+
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
@@ -3532,22 +3564,19 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildQuickActionRow(topicName),
-          if (_pointByPoint.isNotEmpty)
-            _RecallFlashcardsStrip(items: _pointByPoint, accent: AppTheme.primary),
           MediaQuery(
             data: media.copyWith(textScaler: TextScaler.linear(_textScale)),
-            child: ClassifiedStudyContentWidget(
-              keyword: topicName,
-              description: _description,
-              summary: _summary,
-              summaryLines: _summaryLines,
-              pointByPoint: _pointByPoint,
-              point: _point,
-              category: topicName,
-              isLoading: false,
+            child: _SyllabusStructuredNoteView(
+              topicTitle: topicName,
+              parsed: parsed,
+              accent: AppTheme.primary,
               onKeywordTap: _openChildOrStudyMode,
             ),
           ),
+          if (parsed.recallCards.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _RecallFlashcardsStrip(items: parsed.recallCards, accent: AppTheme.primary),
+          ],
         ],
       ),
     );
@@ -3721,6 +3750,778 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Clean, smart point-by-point study note renderer for [SyllabusTopicStudyPage].
+/// Groups dense semicolon/colon/pipe text into numbered cards with year badges,
+/// indented sub-points, collapsible sections, and zero duplicate bloat.
+class _SyllabusStructuredNoteView extends StatefulWidget {
+  final String topicTitle;
+  final SmartParsedStudyNote parsed;
+  final Color accent;
+  final ValueChanged<String>? onKeywordTap;
+
+  const _SyllabusStructuredNoteView({
+    required this.topicTitle,
+    required this.parsed,
+    required this.accent,
+    this.onKeywordTap,
+  });
+
+  @override
+  State<_SyllabusStructuredNoteView> createState() =>
+      _SyllabusStructuredNoteViewState();
+}
+
+class _SyllabusStructuredNoteViewState
+    extends State<_SyllabusStructuredNoteView> {
+  String? _selectedSectionTitle;
+  final Set<String> _collapsedGroups = <String>{};
+
+  static const Color _inkDark = Color(0xFF0F2419);
+  static const Color _inkMid = Color(0xFF3E5F4D);
+
+  static const List<Color> _palette = [
+    Color(0xFF15803D),
+    Color(0xFF0284C7),
+    Color(0xFF6D28D9),
+    Color(0xFFB45309),
+    Color(0xFF0D9488),
+    Color(0xFFBE123C),
+  ];
+
+  @override
+  void didUpdateWidget(covariant _SyllabusStructuredNoteView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.topicTitle != widget.topicTitle) {
+      _selectedSectionTitle = null;
+      _collapsedGroups.clear();
+    }
+  }
+
+  void _copyFormattedNotes() {
+    final buf = StringBuffer();
+    buf.writeln('📖 ${widget.topicTitle}');
+    buf.writeln('═══════════════════════════');
+
+    if (widget.parsed.overviewPoints.isNotEmpty) {
+      buf.writeln('\n📝 Overview:');
+      for (final p in widget.parsed.overviewPoints) {
+        buf.writeln('• $p');
+      }
+    }
+
+    if (widget.parsed.keyHighlights.isNotEmpty) {
+      buf.writeln('\n📌 Key Points:');
+      for (int i = 0; i < widget.parsed.keyHighlights.length; i++) {
+        buf.writeln('${i + 1}. ${widget.parsed.keyHighlights[i].rawText}');
+      }
+    }
+
+    for (final sec in widget.parsed.sections) {
+      buf.writeln('\n# ${sec.title}');
+      for (int i = 0; i < sec.groups.length; i++) {
+        final g = sec.groups[i];
+        if (g.isGroup) {
+          final b = g.badge.isNotEmpty ? ' (${g.badge})' : '';
+          buf.writeln('${i + 1}. ${g.title}$b:');
+          for (final it in g.items) {
+            if (it.hasStructuredParts) {
+              buf.writeln('   • ${it.label} — ${it.detail}');
+            } else {
+              buf.writeln('   • ${it.rawText}');
+            }
+          }
+        } else if (g.singleItem != null) {
+          final it = g.singleItem!;
+          buf.writeln('${i + 1}. ${it.rawText}');
+        }
+      }
+    }
+
+    Clipboard.setData(ClipboardData(text: buf.toString().trim()));
+    Get.snackbar(
+      'Copied',
+      'Point-by-point study notes copied!',
+      snackPosition: SnackPosition.BOTTOM,
+      duration: const Duration(seconds: 2),
+      backgroundColor: _inkDark,
+      colorText: Colors.white,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sections = widget.parsed.sections;
+    final filteredSections = (_selectedSectionTitle == null ||
+            !sections.any((s) => s.title == _selectedSectionTitle))
+        ? sections
+        : sections.where((s) => s.title == _selectedSectionTitle).toList();
+
+    final int totalPoints = sections.fold<int>(0, (sum, s) => sum + s.totalPointsCount);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 1. Overview (from Description, deduplicated)
+        if (widget.parsed.overviewPoints.isNotEmpty) ...[
+          _buildOverviewCard(widget.parsed.overviewPoints),
+          const SizedBox(height: 12),
+        ],
+
+        // 2. Key Highlights (only if unique and not already repeated in summary)
+        if (widget.parsed.keyHighlights.isNotEmpty) ...[
+          _buildKeyHighlightsCard(widget.parsed.keyHighlights),
+          const SizedBox(height: 12),
+        ],
+
+        // 3. Point-by-Point Study Guide Header + Section Filter (only if 2+ sections)
+        if (sections.isNotEmpty) ...[
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: widget.accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(Icons.format_list_numbered_rounded, size: 16, color: widget.accent),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Point-by-Point Study Notes',
+                      style: TextStyle(
+                        color: _inkDark,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      '$totalPoints structured ${totalPoints == 1 ? 'point' : 'points'} for easy revision',
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              InkWell(
+                onTap: _copyFormattedNotes,
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.copy_rounded, size: 13.5, color: widget.accent),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Copy',
+                        style: TextStyle(
+                          color: widget.accent,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (sections.length > 1) ...[
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: [
+                  _buildSectionChip(null, 'All (${sections.length})'),
+                  for (final sec in sections)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: _buildSectionChip(sec.title, sec.title),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          for (int sIdx = 0; sIdx < filteredSections.length; sIdx++) ...[
+            if (sIdx > 0) const SizedBox(height: 14),
+            _buildSectionBlock(
+              filteredSections[sIdx],
+              showSectionBanner: filteredSections.length > 1 ||
+                  SmartNoteParser.normalizeForDedup(filteredSections[sIdx].title) !=
+                      SmartNoteParser.normalizeForDedup(widget.topicTitle),
+              colorOffset: sIdx,
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSectionChip(String? value, String label) {
+    final bool selected = _selectedSectionTitle == value;
+    return ChoiceChip(
+      selected: selected,
+      onSelected: (_) => setState(() => _selectedSectionTitle = value),
+      label: Text(
+        label,
+        style: TextStyle(
+          color: selected ? Colors.white : _inkMid,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      selectedColor: widget.accent,
+      backgroundColor: Colors.white,
+      side: BorderSide(color: selected ? widget.accent : Colors.grey.shade300),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      showCheckmark: false,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+  }
+
+  Widget _buildOverviewCard(List<String> points) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF0284C7).withValues(alpha: 0.22)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0284C7).withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.auto_stories_rounded, size: 15, color: Color(0xFF0284C7)),
+              SizedBox(width: 6),
+              Text(
+                'QUICK OVERVIEW • സംഗ്രഹം',
+                style: TextStyle(
+                  color: Color(0xFF0284C7),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.3,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (int i = 0; i < points.length; i++) ...[
+            if (i > 0) const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  margin: const EdgeInsets.only(top: 7, right: 8),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF0284C7),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                Expanded(
+                  child: MathText(
+                    text: points[i],
+                    style: const TextStyle(
+                      color: _inkDark,
+                      fontSize: 13.8,
+                      fontWeight: FontWeight.w500,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKeyHighlightsCard(List<SmartPointItem> items) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFFFFFBEB), Color(0xFFFEF3C7)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.push_pin_rounded, size: 15, color: Color(0xFFB45309)),
+              const SizedBox(width: 6),
+              Text(
+                items.length > 1
+                    ? 'KEY HIGHLIGHTS • പ്രധാന പോയിന്റുകൾ'
+                    : 'KEY POINT • പ്രധാന പോയിന്റ്',
+                style: const TextStyle(
+                  color: Color(0xFFB45309),
+                  fontSize: 10.8,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.3,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (int i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 20,
+                  height: 20,
+                  margin: const EdgeInsets.only(top: 1, right: 8),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '${i + 1}',
+                    style: const TextStyle(
+                      color: Color(0xFF92400E),
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: _buildItemBodyText(items[i], const Color(0xFFB45309)),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionBlock(
+    SmartNoteSection section, {
+    required bool showSectionBanner,
+    required int colorOffset,
+  }) {
+    final Color secColor = _palette[colorOffset % _palette.length];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showSectionBanner) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: secColor.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: secColor.withValues(alpha: 0.22)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.label_important_rounded, size: 16, color: secColor),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    section.title,
+                    style: TextStyle(
+                      color: secColor,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${section.totalPointsCount}',
+                    style: TextStyle(
+                      color: secColor,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        for (int i = 0; i < section.groups.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          if (section.groups[i].isGroup)
+            _buildGroupCard(
+              section.groups[i],
+              number: i + 1,
+              accent: _palette[(colorOffset + i) % _palette.length],
+              groupKey: '${section.title}#$i',
+            )
+          else if (section.groups[i].singleItem != null)
+            _buildSinglePointCard(
+              section.groups[i].singleItem!,
+              number: i + 1,
+              accent: _palette[(colorOffset + i) % _palette.length],
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildGroupCard(
+    SmartPointGroup group, {
+    required int number,
+    required Color accent,
+    required String groupKey,
+  }) {
+    final bool isCollapsed = _collapsedGroups.contains(groupKey);
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent.withValues(alpha: 0.24), width: 1.1),
+        boxShadow: [
+          BoxShadow(
+            color: accent.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () {
+              setState(() {
+                if (isCollapsed) {
+                  _collapsedGroups.remove(groupKey);
+                } else {
+                  _collapsedGroups.add(groupKey);
+                }
+              });
+            },
+            borderRadius: BorderRadius.vertical(
+              top: const Radius.circular(15),
+              bottom: Radius.circular(isCollapsed ? 15 : 0),
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    accent.withValues(alpha: 0.12),
+                    accent.withValues(alpha: 0.03),
+                  ],
+                ),
+                borderRadius: BorderRadius.vertical(
+                  top: const Radius.circular(15),
+                  bottom: Radius.circular(isCollapsed ? 15 : 0),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 24,
+                    height: 24,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Text(
+                      '$number',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 7,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          group.title,
+                          style: const TextStyle(
+                            color: _inkDark,
+                            fontSize: 14.2,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (group.badge.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              group.badge,
+                              style: TextStyle(
+                                color: accent,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${group.items.length}',
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    isCollapsed
+                        ? Icons.keyboard_arrow_down_rounded
+                        : Icons.keyboard_arrow_up_rounded,
+                    size: 19,
+                    color: accent,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (!isCollapsed)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              child: Column(
+                children: [
+                  for (int idx = 0; idx < group.items.length; idx++) ...[
+                    if (idx > 0) const SizedBox(height: 7),
+                    _buildSubPointRow(group.items[idx], accent),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSubPointRow(SmartPointItem item, Color accent) {
+    final bool canTap = widget.onKeywordTap != null &&
+        item.label.trim().isNotEmpty &&
+        item.label.trim().length <= 40;
+
+    return InkWell(
+      onTap: canTap ? () => widget.onKeywordTap!(item.label.trim()) : null,
+      borderRadius: BorderRadius.circular(11),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF7FAF8),
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: accent.withValues(alpha: 0.12)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              margin: const EdgeInsets.only(top: 6, right: 9),
+              decoration: BoxDecoration(
+                color: accent,
+                shape: BoxShape.circle,
+              ),
+            ),
+            Expanded(child: _buildItemBodyText(item, accent)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSinglePointCard(
+    SmartPointItem item, {
+    required int number,
+    required Color accent,
+  }) {
+    final bool canTap = widget.onKeywordTap != null &&
+        item.label.trim().isNotEmpty &&
+        item.label.trim().length <= 40;
+
+    return InkWell(
+      onTap: canTap ? () => widget.onKeywordTap!(item.label.trim()) : null,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: accent.withValues(alpha: 0.2)),
+          boxShadow: [
+            BoxShadow(
+              color: accent.withValues(alpha: 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 24,
+              height: 24,
+              margin: const EdgeInsets.only(top: 1, right: 10),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Text(
+                '$number',
+                style: TextStyle(
+                  color: accent,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            Expanded(child: _buildItemBodyText(item, accent)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildItemBodyText(SmartPointItem item, Color accent) {
+    if (item.hasStructuredParts) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              if (item.badge.isNotEmpty) _badgePill(item.badge, accent),
+              Text(
+                item.label,
+                style: TextStyle(
+                  color: accent,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          MathText(
+            text: item.detail,
+            style: const TextStyle(
+              color: _inkDark,
+              fontSize: 13.6,
+              fontWeight: FontWeight.w500,
+              height: 1.48,
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (item.badge.isNotEmpty && (item.detail.isNotEmpty || item.label.isNotEmpty)) {
+      final body = item.label.isNotEmpty ? item.label : item.detail;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1, right: 8),
+            child: _badgePill(item.badge, accent),
+          ),
+          Expanded(
+            child: MathText(
+              text: body,
+              style: const TextStyle(
+                color: _inkDark,
+                fontSize: 13.6,
+                fontWeight: FontWeight.w600,
+                height: 1.45,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return MathText(
+      text: item.rawText,
+      style: const TextStyle(
+        color: _inkDark,
+        fontSize: 13.6,
+        fontWeight: FontWeight.w500,
+        height: 1.48,
+      ),
+    );
+  }
+
+  Widget _badgePill(String text, Color accent) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: accent,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
         ),
       ),
     );
