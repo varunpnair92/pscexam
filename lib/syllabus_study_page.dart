@@ -1105,16 +1105,28 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
 
     final String chapNoStr = chapterNumber.toString().padLeft(2, '0');
 
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Learning-path vertical timeline rail
-          SizedBox(
-            width: 34,
-            child: Column(
-              children: [
-                Container(
+    return Stack(
+      children: [
+        if (!isLast)
+          Positioned(
+            left: 16,
+            top: 48,
+            bottom: 4,
+            child: Container(
+              width: 2,
+              color: isDone
+                  ? _green1.withValues(alpha: 0.35)
+                  : Colors.grey.shade300,
+            ),
+          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Learning-path circle badge (avoids IntrinsicHeight overflow on wrapped text)
+            SizedBox(
+              width: 34,
+              child: Center(
+                child: Container(
                   width: 30,
                   height: 30,
                   margin: const EdgeInsets.only(top: 14),
@@ -1140,21 +1152,10 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                           ),
                         ),
                 ),
-                if (!isLast)
-                  Expanded(
-                    child: Container(
-                      width: 2,
-                      margin: const EdgeInsets.symmetric(vertical: 4),
-                      color: isDone
-                          ? _green1.withValues(alpha: 0.35)
-                          : Colors.grey.shade300,
-                    ),
-                  ),
-              ],
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          // Lesson / Chapter Card
+            const SizedBox(width: 8),
+            // Lesson / Chapter Card
           Expanded(
             child: Container(
               margin: const EdgeInsets.only(bottom: 12),
@@ -1364,6 +1365,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
           ),
         ],
       ),
+      ],
     );
   }
 
