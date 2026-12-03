@@ -15,7 +15,7 @@ class _SyllabusProgressStore {
   static String _doneKey(int rootId) => 'syllabus_done_$rootId';
   static String _bmKey(int rootId) => 'syllabus_bm_$rootId';
   static String _lastKey(int rootId) => 'syllabus_last_$rootId';
-  static const String _themeKey = 'syllabus_reader_theme';
+  static const String _themeKey = 'syllabus_reader_surface';
   static const String _scaleKey = 'syllabus_reader_scale';
 
   static Future<Set<int>> getCompleted(int rootId) async {
@@ -101,9 +101,9 @@ class _SyllabusProgressStore {
   }
 }
 
-/// Course-wise Book-style Syllabus Page (navigation: `syllabusstudy`).
-/// Loads ONLY strictly mapped hierarchy chapters, topics, notes, and questions
-/// under the main hierarchy keyword (e.g. LDC, LGS, RRB).
+/// Course-wise Interactive Syllabus Book Page (navigation: `syllabusstudy`).
+/// Shows strictly mapped course chapters in an immersive learning-path layout,
+/// unwrapping redundant single-child container folders so lessons sit front and center.
 class SyllabusStudyPage extends StatefulWidget {
   const SyllabusStudyPage({super.key});
 
@@ -112,26 +112,27 @@ class SyllabusStudyPage extends StatefulWidget {
 }
 
 class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
-  static const Color _paperBg = Color(0xFFFBF8F1);
-  static const Color _sheetBg = Color(0xFFFFFDF8);
-  static const Color _inkDark = Color(0xFF132A1E);
-  static const Color _inkMid = Color(0xFF4A6657);
-  static const Color _green1 = Color(0xFF1B8A4E);
-  static const Color _green2 = Color(0xFF27AE60);
+  static const Color _paperBg = Color(0xFFF9F6EE);
+  static const Color _sheetBg = Color(0xFFFFFFFF);
+  static const Color _inkDark = Color(0xFF0F291E);
+  static const Color _inkMid = Color(0xFF4F6B5C);
+  static const Color _green1 = Color(0xFF15803D);
+  static const Color _green2 = Color(0xFF22C55E);
 
   bool _isLoading = true;
   String _errorMessage = '';
   String _searchQuery = '';
-  // 0 = All, 1 = With Notes, 2 = Unread, 3 = Bookmarked
+  // 0 = All, 1 = With Notes, 2 = Unread, 3 = Starred
   int _selectedFilter = 0;
 
   final TextEditingController _searchCtrl = TextEditingController();
   final Set<int> _expandedChapterIds = <int>{};
 
   Map<String, dynamic> _root = {};
-  List<Map<String, dynamic>> _chapters = [];
+  List<Map<String, dynamic>> _rawChapters = [];
+  List<Map<String, dynamic>> _displayChapters = [];
+  List<Map<String, dynamic>> _breadcrumbUnits = [];
   List<Map<String, dynamic>> _orderedStudyTopics = [];
-  int _totalChapters = 0;
   int _totalMappedQuestions = 0;
 
   Set<int> _completedIds = <int>{};
@@ -189,6 +190,46 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
 
   int get _rootId => int.tryParse((_root['id'] ?? 0).toString()) ?? 0;
 
+  List<Map<String, dynamic>> _childrenOf(Map<String, dynamic> node) {
+    final raw = node['children'];
+    if (raw is! List) return const [];
+    return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  /// Unwraps single-chain wrapper folders (e.g. `LDC -> പൊതുവിജ്ഞാനം -> ചരിത്രം`)
+  /// into breadcrumb pills and promotes the actual chapter list cleanly to the top level.
+  void _prepareDisplayHierarchy(List<Map<String, dynamic>> rawChapters) {
+    final List<Map<String, dynamic>> crumbs = [];
+    List<Map<String, dynamic>> current = rawChapters;
+
+    while (current.length == 1) {
+      final onlyNode = current.first;
+      final sub = _childrenOf(onlyNode);
+      if (sub.isEmpty) break;
+      crumbs.add(onlyNode);
+      current = sub;
+    }
+
+    _breadcrumbUnits = crumbs;
+    _displayChapters = current;
+  }
+
+  void _buildOrderedStudyList(List<Map<String, dynamic>> nodes) {
+    final List<Map<String, dynamic>> leaves = [];
+    void walk(List<Map<String, dynamic>> list) {
+      for (final node in list) {
+        final sub = _childrenOf(node);
+        if (sub.isEmpty) {
+          leaves.add(node);
+        } else {
+          walk(sub);
+        }
+      }
+    }
+    walk(nodes);
+    _orderedStudyTopics = leaves;
+  }
+
   Future<void> _loadLocalProgress() async {
     final rid = _rootId;
     if (rid <= 0) return;
@@ -201,41 +242,6 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
         _bookmarkedIds = bms;
         _lastOpened = last;
       });
-    }
-  }
-
-  void _buildOrderedStudyList(List<Map<String, dynamic>> nodes) {
-    final List<Map<String, dynamic>> leaves = [];
-    void walk(List<Map<String, dynamic>> list) {
-      for (final node in list) {
-        final children = (node['children'] is List)
-            ? (node['children'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
-            : <Map<String, dynamic>>[];
-        if (children.isEmpty) {
-          leaves.add(node);
-        } else {
-          walk(children);
-        }
-      }
-    }
-    walk(nodes);
-    _orderedStudyTopics = leaves;
-  }
-
-  void _autoExpandInitialChapters(List<Map<String, dynamic>> parsedChapters) {
-    if (parsedChapters.length == 1) {
-      final first = parsedChapters.first;
-      final firstId = int.tryParse((first['id'] ?? 0).toString()) ?? 0;
-      if (firstId > 0) _expandedChapterIds.add(firstId);
-      final subChildren = first['children'];
-      if (subChildren is List && subChildren.length <= 3) {
-        for (final sc in subChildren) {
-          if (sc is Map && sc['id'] != null) {
-            final scId = int.tryParse(sc['id'].toString()) ?? 0;
-            if (scId > 0) _expandedChapterIds.add(scId);
-          }
-        }
-      }
     }
   }
 
@@ -270,8 +276,8 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
           final rootMap = (decoded['root'] is Map)
               ? Map<String, dynamic>.from(decoded['root'])
               : <String, dynamic>{};
-          final rawChapters = (decoded['chapters'] is List) ? (decoded['chapters'] as List) : const [];
-          final parsedChapters = rawChapters
+          final rawList = (decoded['chapters'] is List) ? (decoded['chapters'] as List) : const [];
+          final parsedChapters = rawList
               .whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e))
               .toList();
@@ -279,11 +285,11 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
           if (mounted) {
             setState(() {
               _root = rootMap;
-              _chapters = parsedChapters;
-              _buildOrderedStudyList(parsedChapters);
-              _totalChapters = int.tryParse((decoded['total_chapters'] ?? parsedChapters.length).toString()) ?? parsedChapters.length;
-              _totalMappedQuestions = int.tryParse((decoded['total_mapped_questions'] ?? 0).toString()) ?? 0;
-              _autoExpandInitialChapters(parsedChapters);
+              _rawChapters = parsedChapters;
+              _prepareDisplayHierarchy(parsedChapters);
+              _buildOrderedStudyList(_displayChapters);
+              _totalMappedQuestions =
+                  int.tryParse((decoded['total_mapped_questions'] ?? 0).toString()) ?? 0;
               _isLoading = false;
             });
             await _loadLocalProgress();
@@ -333,66 +339,52 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
 
     if (textMatch && filterMatch && q.isEmpty && _selectedFilter == 0) return true;
 
-    final children = node['children'];
+    final sub = _childrenOf(node);
     bool anyChildMatch = false;
-    if (children is List) {
-      for (final c in children) {
-        if (c is Map && _nodeMatchesQueryAndFilter(Map<String, dynamic>.from(c), query)) {
-          anyChildMatch = true;
-          break;
-        }
+    for (final c in sub) {
+      if (_nodeMatchesQueryAndFilter(c, query)) {
+        anyChildMatch = true;
+        break;
       }
     }
 
-    if (children is List && children.isNotEmpty) {
+    if (sub.isNotEmpty) {
       return anyChildMatch || (textMatch && filterMatch && _selectedFilter == 0);
     }
     return textMatch && filterMatch;
   }
 
   bool get _hasAnyExpandable {
-    for (final ch in _chapters) {
-      final c = ch['children'];
-      if (c is List && c.isNotEmpty) return true;
+    for (final ch in _displayChapters) {
+      if (_childrenOf(ch).isNotEmpty) return true;
     }
     return false;
   }
 
   bool get _allExpanded {
-    final expandableIds = <int>[];
-    void collect(List<Map<String, dynamic>> list) {
-      for (final n in list) {
-        final ch = n['children'];
-        if (ch is List && ch.isNotEmpty) {
-          final id = int.tryParse((n['id'] ?? 0).toString()) ?? 0;
-          if (id > 0) expandableIds.add(id);
-          collect(ch.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList());
-        }
+    final ids = <int>[];
+    for (final ch in _displayChapters) {
+      if (_childrenOf(ch).isNotEmpty) {
+        final id = int.tryParse((ch['id'] ?? 0).toString()) ?? 0;
+        if (id > 0) ids.add(id);
       }
     }
-    collect(_chapters);
-    return expandableIds.isNotEmpty && expandableIds.every(_expandedChapterIds.contains);
+    return ids.isNotEmpty && ids.every(_expandedChapterIds.contains);
   }
 
   void _toggleExpandAll() {
-    final expandableIds = <int>[];
-    void collect(List<Map<String, dynamic>> list) {
-      for (final n in list) {
-        final ch = n['children'];
-        if (ch is List && ch.isNotEmpty) {
-          final id = int.tryParse((n['id'] ?? 0).toString()) ?? 0;
-          if (id > 0) expandableIds.add(id);
-          collect(ch.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList());
-        }
+    final ids = <int>[];
+    for (final ch in _displayChapters) {
+      if (_childrenOf(ch).isNotEmpty) {
+        final id = int.tryParse((ch['id'] ?? 0).toString()) ?? 0;
+        if (id > 0) ids.add(id);
       }
     }
-    collect(_chapters);
-
     setState(() {
       if (_allExpanded) {
         _expandedChapterIds.clear();
       } else {
-        _expandedChapterIds.addAll(expandableIds);
+        _expandedChapterIds.addAll(ids);
       }
     });
   }
@@ -400,12 +392,10 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
   Future<void> _toggleBookmark(int topicId) async {
     if (topicId <= 0) return;
     final updated = await _SyllabusProgressStore.toggleBookmark(_rootId, topicId);
-    if (mounted) {
-      setState(() => _bookmarkedIds = updated);
-    }
+    if (mounted) setState(() => _bookmarkedIds = updated);
   }
 
-  Future<void> _openTopicStudy(Map<String, dynamic> topicNode) async {
+  Future<void> _openTopicStudy(Map<String, dynamic> topicNode, {int initialTab = 0}) async {
     final int topicId = int.tryParse((topicNode['id'] ?? 0).toString()) ?? 0;
     if (topicId <= 0) return;
     final int rootId = _rootId;
@@ -421,6 +411,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
         topicTitle: topicTitle,
         bookTitle: bookTitle,
         orderedTopics: _orderedStudyTopics,
+        initialTab: initialTab,
       ),
       transition: Transition.cupertino,
     );
@@ -428,12 +419,20 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     await _loadLocalProgress();
   }
 
+  int? get _nextUnreadTopicId {
+    for (final t in _orderedStudyTopics) {
+      final tid = int.tryParse((t['id'] ?? 0).toString()) ?? 0;
+      if (tid > 0 && !_completedIds.contains(tid)) return tid;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final String bookTitle = (_root['keyword'] ?? _requestedTitle).toString();
     final int rootDirectQ = int.tryParse((_root['question_count'] ?? 0).toString()) ?? 0;
     final bool rootHasNote = _root['has_note'] == true;
-    final List<Map<String, dynamic>> visibleChapters = _chapters
+    final List<Map<String, dynamic>> visibleChapters = _displayChapters
         .where((c) => _nodeMatchesQueryAndFilter(c, _searchQuery.trim()))
         .toList();
 
@@ -452,7 +451,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                           CircularProgressIndicator(color: _green1),
                           SizedBox(height: 14),
                           Text(
-                            'Opening Course Book...',
+                            'Preparing your course book...',
                             style: TextStyle(color: _inkMid, fontWeight: FontWeight.w600),
                           ),
                         ],
@@ -467,25 +466,33 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                             physics: const AlwaysScrollableScrollPhysics(
                               parent: BouncingScrollPhysics(),
                             ),
-                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
                             children: [
-                              _buildBookCoverCard(bookTitle, rootDirectQ, rootHasNote),
-                              if (_lastOpened != null) ...[
+                              _buildHeroBookCard(bookTitle, rootDirectQ, rootHasNote),
+                              if (_lastOpened != null || _nextUnreadTopicId != null) ...[
                                 const SizedBox(height: 12),
-                                _buildContinueReadingCard(_lastOpened!),
+                                _buildSmartResumeStrip(),
                               ],
-                              const SizedBox(height: 14),
+                              if (_breadcrumbUnits.isNotEmpty) ...[
+                                const SizedBox(height: 14),
+                                _buildUnitPathBanner(),
+                              ],
+                              const SizedBox(height: 12),
                               _buildBookSearchBar(),
                               const SizedBox(height: 10),
                               _buildFilterPills(),
-                              const SizedBox(height: 14),
-                              _buildTableOfContentsHeader(visibleChapters.length),
+                              const SizedBox(height: 16),
+                              _buildChaptersHeader(visibleChapters.length),
                               const SizedBox(height: 10),
                               if (visibleChapters.isEmpty)
                                 _buildEmptyChaptersState()
                               else
                                 ...List.generate(visibleChapters.length, (i) {
-                                  return _buildChapterBookCard(visibleChapters[i], i + 1);
+                                  return _buildLearningPathCard(
+                                    visibleChapters[i],
+                                    i + 1,
+                                    isLast: i == visibleChapters.length - 1,
+                                  );
                                 }),
                             ],
                           ),
@@ -507,7 +514,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: _sheetBg,
-        border: Border(bottom: BorderSide(color: Colors.brown.withValues(alpha: 0.1))),
+        border: Border(bottom: BorderSide(color: Colors.black.withValues(alpha: 0.06))),
       ),
       child: Row(
         children: [
@@ -515,9 +522,8 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
             onPressed: () => Get.back(),
             icon: const Icon(Icons.arrow_back_ios_new_rounded, color: _inkDark, size: 20),
           ),
-          const SizedBox(width: 2),
           Container(
-            padding: const EdgeInsets.all(7),
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: _green1.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(10),
@@ -541,23 +547,35 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                 ),
                 Text(
                   totalLeaves > 0
-                      ? 'Course Book • $doneLeaves/$totalLeaves chapters read'
-                      : 'Mapped Syllabus Study Book',
+                      ? '$doneLeaves of $totalLeaves lessons completed'
+                      : 'Course Syllabus Book',
                   style: const TextStyle(
                     color: _inkMid,
                     fontSize: 11,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
             ),
           ),
+          if (_rawChapters.isNotEmpty && _totalMappedQuestions > 0)
+            TextButton.icon(
+              onPressed: () => _openTopicStudy(_root, initialTab: 2),
+              icon: const Icon(Icons.bolt_rounded, size: 16),
+              label: const Text('Mock'),
+              style: TextButton.styleFrom(
+                foregroundColor: _green1,
+                backgroundColor: _green1.withValues(alpha: 0.1),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildBookCoverCard(String bookTitle, int rootDirectQ, bool rootHasNote) {
+  Widget _buildHeroBookCard(String bookTitle, int rootDirectQ, bool rootHasNote) {
     final int totalLeaves = _orderedStudyTopics.length;
     final int doneLeaves = _orderedStudyTopics
         .where((t) => _completedIds.contains(int.tryParse((t['id'] ?? 0).toString()) ?? 0))
@@ -568,165 +586,155 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     return Container(
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF14532D), _green1, _green2],
+          colors: [Color(0xFF0F3D24), Color(0xFF15803D), Color(0xFF16A34A)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
             color: _green1.withValues(alpha: 0.28),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
       child: Stack(
         children: [
           Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            child: Container(
-              width: 12,
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.18),
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(20),
-                  bottomLeft: Radius.circular(20),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            right: -12,
-            top: -12,
+            right: -18,
+            bottom: -18,
             child: Icon(
               Icons.auto_stories_rounded,
-              size: 112,
-              color: Colors.white.withValues(alpha: 0.1),
+              size: 130,
+              color: Colors.white.withValues(alpha: 0.07),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(22, 18, 18, 18),
+            padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.verified_rounded, color: Colors.white, size: 13),
-                          SizedBox(width: 5),
-                          Text(
-                            'COURSE STUDY EDITION',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.7,
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(20),
                             ),
+                            child: const Text(
+                              'STRUCTURED STUDY BOOK',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            bookTitle,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 23,
+                              fontWeight: FontWeight.w900,
+                              height: 1.15,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 7,
+                            runSpacing: 7,
+                            children: [
+                              _coverStatChip(
+                                Icons.auto_awesome_mosaic_rounded,
+                                '${_displayChapters.length} Chapters',
+                              ),
+                              _coverStatChip(
+                                Icons.quiz_rounded,
+                                '$_totalMappedQuestions Qs',
+                              ),
+                            ],
                           ),
                         ],
                       ),
                     ),
-                    const Spacer(),
-                    if (totalLeaves > 0)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          '$pct% Done',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  bookTitle,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    height: 1.2,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _coverStatChip(Icons.library_books_rounded, '$_totalChapters Units'),
-                    if (totalLeaves > 0)
-                      _coverStatChip(Icons.article_outlined, '$totalLeaves Lessons'),
-                    _coverStatChip(Icons.quiz_rounded, '$_totalMappedQuestions Mapped Qs'),
-                  ],
-                ),
-                if (totalLeaves > 0) ...[
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            minHeight: 7,
-                            backgroundColor: Colors.white.withValues(alpha: 0.22),
-                            valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        '$doneLeaves / $totalLeaves',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
+                    if (totalLeaves > 0) ...[
+                      const SizedBox(width: 12),
+                      SizedBox(
+                        width: 68,
+                        height: 68,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            SizedBox(
+                              width: 64,
+                              height: 64,
+                              child: CircularProgressIndicator(
+                                value: progress,
+                                strokeWidth: 6.5,
+                                strokeCap: StrokeCap.round,
+                                backgroundColor: Colors.white.withValues(alpha: 0.2),
+                                valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+                              ),
+                            ),
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '$pct%',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                Text(
+                                  '$doneLeaves/$totalLeaves',
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
                     ],
-                  ),
-                ],
+                  ],
+                ),
                 if (rootDirectQ > 0 || rootHasNote) ...[
                   const SizedBox(height: 14),
                   InkWell(
-                    onTap: () => _openTopicStudy(_root),
-                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => _openTopicStudy(_root, initialTab: rootHasNote ? 0 : 1),
+                    borderRadius: BorderRadius.circular(13),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.play_lesson_rounded, color: Colors.white, size: 18),
-                          const SizedBox(width: 10),
+                          const Icon(Icons.rocket_launch_rounded, color: Colors.white, size: 17),
+                          const SizedBox(width: 9),
                           Expanded(
                             child: Text(
-                              'Full Course Practice ($rootDirectQ Mapped Qs)',
+                              'Full Course Overview & Combined Exam ($rootDirectQ Qs)',
                               style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
@@ -744,50 +752,65 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     );
   }
 
-  Widget _buildContinueReadingCard(Map<String, dynamic> last) {
-    final int tid = int.tryParse((last['id'] ?? 0).toString()) ?? 0;
-    final String kw = (last['keyword'] ?? '').toString().trim();
-    if (tid <= 0 || kw.isEmpty) return const SizedBox.shrink();
+  Widget _buildSmartResumeStrip() {
+    final Map<String, dynamic>? targetNode = _lastOpened ??
+        _orderedStudyTopics.firstWhereOrNull(
+          (t) => (int.tryParse((t['id'] ?? 0).toString()) ?? 0) == _nextUnreadTopicId,
+        );
+    if (targetNode == null) return const SizedBox.shrink();
+
+    final String kw = (targetNode['keyword'] ?? '').toString().trim();
+    if (kw.isEmpty) return const SizedBox.shrink();
+    final bool isResume = _lastOpened != null;
 
     return InkWell(
-      onTap: () => _openTopicStudy(last),
-      borderRadius: BorderRadius.circular(14),
+      onTap: () => _openTopicStudy(targetNode),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           color: _sheetBg,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: _green1.withValues(alpha: 0.35), width: 1.2),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: _green1.withValues(alpha: 0.3), width: 1.3),
           boxShadow: [
             BoxShadow(
               color: _green1.withValues(alpha: 0.08),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(9),
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
-                color: _green1.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  colors: [_green1, _green2],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(Icons.play_arrow_rounded, color: _green1, size: 22),
+              child: Icon(
+                isResume ? Icons.play_arrow_rounded : Icons.auto_stories_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'CONTINUE STUDYING',
-                    style: TextStyle(
+                  Text(
+                    isResume ? 'PICK UP WHERE YOU LEFT OFF' : 'START FIRST LESSON',
+                    style: const TextStyle(
                       color: _green1,
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
+                      letterSpacing: 0.7,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -798,29 +821,91 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                     style: const TextStyle(
                       color: _inkDark,
                       fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ],
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
               decoration: BoxDecoration(
-                color: _green1,
+                color: _green1.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Text(
-                'Resume',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    isResume ? 'Resume' : 'Start',
+                    style: const TextStyle(
+                      color: _green1,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(width: 3),
+                  const Icon(Icons.arrow_forward_rounded, color: _green1, size: 14),
+                ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildUnitPathBanner() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      child: Row(
+        children: [
+          for (int i = 0; i < _breadcrumbUnits.length; i++) ...[
+            if (i > 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: Icon(Icons.chevron_right_rounded, size: 16, color: _inkMid),
+              ),
+            InkWell(
+              onTap: () => _openTopicStudy(_breadcrumbUnits[i], initialTab: 1),
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: i == _breadcrumbUnits.length - 1
+                      ? _green1.withValues(alpha: 0.12)
+                      : _sheetBg,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: i == _breadcrumbUnits.length - 1
+                        ? _green1.withValues(alpha: 0.35)
+                        : Colors.brown.withValues(alpha: 0.15),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      i == 0 ? Icons.menu_book_rounded : Icons.category_rounded,
+                      size: 13,
+                      color: _green1,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      (_breadcrumbUnits[i]['keyword'] ?? '').toString(),
+                      style: const TextStyle(
+                        color: _inkDark,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -842,7 +927,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
             style: const TextStyle(
               color: Colors.white,
               fontSize: 11.5,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],
@@ -856,7 +941,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
       decoration: BoxDecoration(
         color: _sheetBg,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.brown.withValues(alpha: 0.14)),
+        border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.03),
@@ -870,7 +955,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
         onChanged: (val) => setState(() => _searchQuery = val),
         style: const TextStyle(color: _inkDark, fontSize: 14, fontWeight: FontWeight.w500),
         decoration: InputDecoration(
-          hintText: 'Search chapters or lessons inside book...',
+          hintText: 'Search chapters or lessons...',
           hintStyle: TextStyle(color: Colors.grey.shade500, fontSize: 13),
           prefixIcon: const Icon(Icons.search_rounded, color: _green1, size: 20),
           suffixIcon: _searchQuery.isNotEmpty
@@ -897,8 +982,8 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
 
     final List<(int, String, IconData)> pills = [
       (0, 'All', Icons.library_books_rounded),
-      (1, 'With Notes', Icons.menu_book_rounded),
-      (2, 'Unread ($unreadCount)', Icons.hourglass_bottom_rounded),
+      (1, 'Notes Ready', Icons.menu_book_rounded),
+      (2, 'Unread ($unreadCount)', Icons.bolt_rounded),
       (3, bmCount > 0 ? 'Starred ($bmCount)' : 'Starred', Icons.star_rounded),
     ];
 
@@ -920,7 +1005,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                 color: active ? _green1 : _sheetBg,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: active ? _green1 : Colors.brown.withValues(alpha: 0.18),
+                  color: active ? _green1 : Colors.black.withValues(alpha: 0.1),
                 ),
               ),
               child: Row(
@@ -945,26 +1030,23 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     );
   }
 
-  Widget _buildTableOfContentsHeader(int count) {
+  Widget _buildChaptersHeader(int count) {
     return Row(
       children: [
-        const Icon(Icons.format_list_numbered_rounded, color: _green1, size: 19),
+        const Icon(Icons.route_rounded, color: _green1, size: 19),
         const SizedBox(width: 8),
         const Text(
-          'TABLE OF CONTENTS',
+          'CHAPTERS & LESSONS',
           style: TextStyle(
             color: _inkDark,
             fontSize: 12.5,
             fontWeight: FontWeight.w800,
-            letterSpacing: 0.9,
+            letterSpacing: 0.8,
           ),
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: Container(
-            height: 1,
-            color: Colors.brown.withValues(alpha: 0.16),
-          ),
+          child: Container(height: 1, color: Colors.black.withValues(alpha: 0.08)),
         ),
         const SizedBox(width: 8),
         if (_hasAnyExpandable)
@@ -974,7 +1056,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
               child: Text(
-                _allExpanded ? 'Collapse All' : 'Expand All',
+                _allExpanded ? 'Collapse' : 'Expand All',
                 style: const TextStyle(
                   color: _green1,
                   fontSize: 12,
@@ -985,7 +1067,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
           )
         else
           Text(
-            '$count units',
+            '$count chapters',
             style: const TextStyle(
               color: _inkMid,
               fontSize: 12,
@@ -996,7 +1078,11 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     );
   }
 
-  Widget _buildChapterBookCard(Map<String, dynamic> chapter, int chapterNumber) {
+  Widget _buildLearningPathCard(
+    Map<String, dynamic> chapter,
+    int chapterNumber, {
+    required bool isLast,
+  }) {
     final int chapterId = int.tryParse((chapter['id'] ?? 0).toString()) ?? 0;
     final String title = (chapter['keyword'] ?? '').toString();
     final String preview = (chapter['preview'] ?? '').toString().trim();
@@ -1004,130 +1090,207 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     final int subtreeQ = int.tryParse((chapter['subtree_question_count'] ?? directQ).toString()) ?? directQ;
     final bool hasNote = chapter['has_note'] == true;
     final bool isDone = _completedIds.contains(chapterId);
+    final bool isUpNext = !isDone && _nextUnreadTopicId == chapterId;
     final bool isStarred = _bookmarkedIds.contains(chapterId);
 
-    final List<Map<String, dynamic>> rawChildren = (chapter['children'] is List)
-        ? (chapter['children'] as List)
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .where((c) => _nodeMatchesQueryAndFilter(c, _searchQuery.trim()))
-            .toList()
-        : const [];
-
+    final List<Map<String, dynamic>> rawChildren = _childrenOf(chapter)
+        .where((c) => _nodeMatchesQueryAndFilter(c, _searchQuery.trim()))
+        .toList();
     final bool hasChildren = rawChildren.isNotEmpty;
-    final bool isExpanded = _searchQuery.trim().isNotEmpty ||
-        _selectedFilter != 0 ||
-        _expandedChapterIds.contains(chapterId);
+    final bool isExpanded = hasChildren &&
+        (_searchQuery.trim().isNotEmpty ||
+            _selectedFilter != 0 ||
+            _expandedChapterIds.contains(chapterId));
+
     final String chapNoStr = chapterNumber.toString().padLeft(2, '0');
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: _sheetBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isDone
-              ? _green1.withValues(alpha: 0.35)
-              : Colors.brown.withValues(alpha: 0.14),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.brown.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              width: 5,
-              decoration: BoxDecoration(
-                color: isDone ? _green2 : _green1,
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(14),
-                  bottomLeft: Radius.circular(14),
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Learning-path vertical timeline rail
+          SizedBox(
+            width: 34,
+            child: Column(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  margin: const EdgeInsets.only(top: 14),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: isDone
+                        ? _green1
+                        : (isUpNext ? _green1.withValues(alpha: 0.14) : _sheetBg),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isDone || isUpNext ? _green1 : Colors.grey.shade300,
+                      width: isUpNext ? 2 : 1.4,
+                    ),
+                  ),
+                  child: isDone
+                      ? const Icon(Icons.check_rounded, color: Colors.white, size: 16)
+                      : Text(
+                          chapNoStr,
+                          style: TextStyle(
+                            color: isUpNext ? _green1 : _inkMid,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                 ),
-              ),
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                      width: 2,
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      color: isDone
+                          ? _green1.withValues(alpha: 0.35)
+                          : Colors.grey.shade300,
+                    ),
+                  ),
+              ],
             ),
-            Expanded(
+          ),
+          const SizedBox(width: 8),
+          // Lesson / Chapter Card
+          Expanded(
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: _sheetBg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isUpNext
+                      ? _green1.withValues(alpha: 0.5)
+                      : (isDone
+                          ? _green1.withValues(alpha: 0.25)
+                          : Colors.black.withValues(alpha: 0.07)),
+                  width: isUpNext ? 1.4 : 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.04),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   InkWell(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(16),
                     onTap: () => _openTopicStudy(chapter),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
-                      child: Row(
+                      padding: const EdgeInsets.fromLTRB(14, 14, 10, 12),
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: isDone
-                                  ? _green1
-                                  : _green1.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: _green1.withValues(alpha: 0.25)),
-                            ),
-                            child: isDone
-                                ? const Icon(Icons.check_rounded, color: Colors.white, size: 19)
-                                : Text(
-                                    chapNoStr,
-                                    style: const TextStyle(
-                                      color: _green1,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w800,
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (isUpNext)
+                                      Container(
+                                        margin: const EdgeInsets.only(bottom: 5),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _green1.withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: const Text(
+                                          'UP NEXT',
+                                          style: TextStyle(
+                                            color: _green1,
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 0.6,
+                                          ),
+                                        ),
+                                      ),
+                                    Text(
+                                      title,
+                                      style: const TextStyle(
+                                        color: _inkDark,
+                                        fontSize: 15.5,
+                                        fontWeight: FontWeight.w700,
+                                        height: 1.3,
+                                      ),
                                     ),
-                                  ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  title,
-                                  style: const TextStyle(
-                                    color: _inkDark,
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w700,
-                                    height: 1.3,
+                                  ],
+                                ),
+                              ),
+                              if (!hasChildren)
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () => _toggleBookmark(chapterId),
+                                  icon: Icon(
+                                    isStarred ? Icons.star_rounded : Icons.star_border_rounded,
+                                    color: isStarred
+                                        ? const Color(0xFFF59E0B)
+                                        : Colors.grey.shade400,
+                                    size: 21,
                                   ),
                                 ),
-                                if (preview.isNotEmpty) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    preview,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: _inkMid,
-                                      fontSize: 12,
-                                      height: 1.35,
-                                    ),
+                              if (hasChildren)
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(
+                                    isExpanded
+                                        ? Icons.keyboard_arrow_up_rounded
+                                        : Icons.keyboard_arrow_down_rounded,
+                                    color: _green1,
                                   ),
-                                ],
-                                const SizedBox(height: 8),
-                                Wrap(
+                                  onPressed: () {
+                                    setState(() {
+                                      if (_expandedChapterIds.contains(chapterId)) {
+                                        _expandedChapterIds.remove(chapterId);
+                                      } else {
+                                        _expandedChapterIds.add(chapterId);
+                                      }
+                                    });
+                                  },
+                                ),
+                            ],
+                          ),
+                          if (preview.isNotEmpty) ...[
+                            const SizedBox(height: 5),
+                            Text(
+                              preview,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: _inkMid,
+                                fontSize: 12,
+                                height: 1.35,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Wrap(
                                   spacing: 6,
                                   runSpacing: 6,
                                   children: [
                                     if (hasChildren)
                                       _miniBadge(
-                                        Icons.folder_copy_outlined,
-                                        '${rawChildren.length} Chapters',
+                                        Icons.layers_outlined,
+                                        '${rawChildren.length} Sub-lessons',
                                         const Color(0xFF7C3AED),
                                       ),
                                     if (hasNote)
                                       _miniBadge(
                                         Icons.menu_book_rounded,
-                                        'Note',
+                                        'Notes',
                                         const Color(0xFF0284C7),
                                       ),
                                     if (subtreeQ > 0)
@@ -1138,47 +1301,39 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                                       ),
                                   ],
                                 ),
-                              ],
-                            ),
+                              ),
+                              if (!hasChildren && subtreeQ > 0)
+                                InkWell(
+                                  onTap: () => _openTopicStudy(chapter, initialTab: 2),
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _green1.withValues(alpha: 0.1),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.bolt_rounded, size: 13, color: _green1),
+                                        SizedBox(width: 3),
+                                        Text(
+                                          'Quiz',
+                                          style: TextStyle(
+                                            color: _green1,
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
-                          if (!hasChildren)
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              onPressed: () => _toggleBookmark(chapterId),
-                              icon: Icon(
-                                isStarred ? Icons.star_rounded : Icons.star_border_rounded,
-                                color: isStarred ? const Color(0xFFF59E0B) : Colors.grey.shade400,
-                                size: 20,
-                              ),
-                            ),
-                          if (hasChildren)
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              icon: Icon(
-                                isExpanded
-                                    ? Icons.keyboard_arrow_up_rounded
-                                    : Icons.keyboard_arrow_down_rounded,
-                                color: _green1,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  if (_expandedChapterIds.contains(chapterId)) {
-                                    _expandedChapterIds.remove(chapterId);
-                                  } else {
-                                    _expandedChapterIds.add(chapterId);
-                                  }
-                                });
-                              },
-                            )
-                          else
-                            const Padding(
-                              padding: EdgeInsets.only(top: 8, right: 6),
-                              child: Icon(
-                                Icons.arrow_forward_ios_rounded,
-                                size: 14,
-                                color: _inkMid,
-                              ),
-                            ),
                         ],
                       ),
                     ),
@@ -1188,13 +1343,13 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                       height: 1,
                       indent: 14,
                       endIndent: 14,
-                      color: Colors.brown.withValues(alpha: 0.12),
+                      color: Colors.grey.shade200,
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 10, 12),
                       child: Column(
                         children: List.generate(rawChildren.length, (subIdx) {
-                          return _buildSubTopicRow(
+                          return _buildSubLessonTile(
                             rawChildren[subIdx],
                             '$chapterNumber.${subIdx + 1}',
                           );
@@ -1205,33 +1360,24 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildSubTopicRow(Map<String, dynamic> node, String sectionNum) {
+  Widget _buildSubLessonTile(Map<String, dynamic> node, String sectionNum) {
     final int nodeId = int.tryParse((node['id'] ?? 0).toString()) ?? 0;
     final String title = (node['keyword'] ?? '').toString();
-    final int qCount = int.tryParse((node['subtree_question_count'] ?? node['question_count'] ?? 0).toString()) ?? 0;
+    final int qCount =
+        int.tryParse((node['subtree_question_count'] ?? node['question_count'] ?? 0).toString()) ?? 0;
     final bool hasNote = node['has_note'] == true;
     final bool isDone = _completedIds.contains(nodeId);
     final bool isStarred = _bookmarkedIds.contains(nodeId);
 
-    final List<Map<String, dynamic>> nested = (node['children'] is List)
-        ? (node['children'] as List)
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .where((c) => _nodeMatchesQueryAndFilter(c, _searchQuery.trim()))
-            .toList()
-        : const [];
-
-    final bool hasNested = nested.isNotEmpty;
-    final bool isExpanded = _searchQuery.trim().isNotEmpty ||
-        _selectedFilter != 0 ||
-        _expandedChapterIds.contains(nodeId) ||
-        !hasNested;
+    final List<Map<String, dynamic>> nested = _childrenOf(node)
+        .where((c) => _nodeMatchesQueryAndFilter(c, _searchQuery.trim()))
+        .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1243,15 +1389,13 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
             margin: const EdgeInsets.symmetric(vertical: 2),
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
             decoration: BoxDecoration(
-              color: hasNested
-                  ? _green1.withValues(alpha: 0.05)
-                  : (isDone ? _green1.withValues(alpha: 0.04) : Colors.transparent),
+              color: isDone ? _green1.withValues(alpha: 0.05) : const Color(0xFFF8FAF8),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               children: [
-                if (isDone && !hasNested)
-                  const Icon(Icons.check_circle_rounded, color: _green1, size: 16)
+                if (isDone)
+                  const Icon(Icons.check_circle_rounded, color: _green1, size: 17)
                 else
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1263,7 +1407,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                       sectionNum,
                       style: const TextStyle(
                         color: _green1,
-                        fontSize: 11.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -1272,11 +1416,11 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                 Expanded(
                   child: Text(
                     title,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: _inkDark,
-                      fontSize: hasNested ? 14 : 13.5,
-                      fontWeight: hasNested ? FontWeight.w700 : FontWeight.w600,
-                      height: 1.3,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.25,
                     ),
                   ),
                 ),
@@ -1297,58 +1441,28 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                       ),
                     ),
                   ),
-                if (!hasNested)
-                  GestureDetector(
-                    onTap: () => _toggleBookmark(nodeId),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Icon(
-                        isStarred ? Icons.star_rounded : Icons.star_border_rounded,
-                        size: 18,
-                        color: isStarred ? const Color(0xFFF59E0B) : Colors.grey.shade400,
-                      ),
+                GestureDetector(
+                  onTap: () => _toggleBookmark(nodeId),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Icon(
+                      isStarred ? Icons.star_rounded : Icons.star_border_rounded,
+                      size: 18,
+                      color: isStarred ? const Color(0xFFF59E0B) : Colors.grey.shade400,
                     ),
                   ),
-                if (hasNested)
-                  GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        if (_expandedChapterIds.contains(nodeId)) {
-                          _expandedChapterIds.remove(nodeId);
-                        } else {
-                          _expandedChapterIds.add(nodeId);
-                        }
-                      });
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Icon(
-                        isExpanded
-                            ? Icons.keyboard_arrow_up_rounded
-                            : Icons.keyboard_arrow_down_rounded,
-                        size: 20,
-                        color: _green1,
-                      ),
-                    ),
-                  )
-                else
-                  const Icon(Icons.chevron_right_rounded, size: 17, color: _inkMid),
+                ),
+                const Icon(Icons.chevron_right_rounded, size: 17, color: _inkMid),
               ],
             ),
           ),
         ),
-        if (hasNested && isExpanded)
-          Container(
-            margin: const EdgeInsets.only(left: 14, top: 2, bottom: 4),
-            padding: const EdgeInsets.only(left: 10),
-            decoration: BoxDecoration(
-              border: Border(
-                left: BorderSide(color: _green1.withValues(alpha: 0.22), width: 1.5),
-              ),
-            ),
+        if (nested.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(left: 16),
             child: Column(
               children: List.generate(nested.length, (i) {
-                return _buildSubTopicRow(nested[i], '$sectionNum.${i + 1}');
+                return _buildSubLessonTile(nested[i], '$sectionNum.${i + 1}');
               }),
             ),
           ),
@@ -1358,11 +1472,11 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
 
   Widget _miniBadge(IconData icon, String text, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.09),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.22)),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1387,9 +1501,9 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     if (_searchQuery.isNotEmpty) {
       msg = 'No chapters matching "$_searchQuery"';
     } else if (_selectedFilter == 3) {
-      msg = 'No starred chapters yet. Tap ★ on any lesson to bookmark it.';
+      msg = 'No starred lessons yet. Tap ★ on any lesson to save it here.';
     } else if (_selectedFilter == 2) {
-      msg = 'Great job! Every chapter in this book is completed.';
+      msg = 'Awesome! Every lesson in this book is completed.';
     } else if (_selectedFilter == 1) {
       msg = 'No chapters with notes found in this filter.';
     }
@@ -1399,11 +1513,11 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
       decoration: BoxDecoration(
         color: _sheetBg,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.brown.withValues(alpha: 0.14)),
+        border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
       ),
       child: Column(
         children: [
-          Icon(Icons.menu_book_outlined, size: 48, color: Colors.brown.shade300),
+          Icon(Icons.menu_book_outlined, size: 48, color: Colors.grey.shade400),
           const SizedBox(height: 10),
           Text(
             msg,
@@ -1442,7 +1556,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.library_books_outlined, size: 54, color: Colors.brown.shade300),
+            Icon(Icons.library_books_outlined, size: 54, color: Colors.grey.shade400),
             const SizedBox(height: 12),
             Text(
               _errorMessage,
@@ -1471,15 +1585,198 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
   }
 }
 
+/// Interactive Quick Recall Flashcards for `point_by_point` items inside Note tab.
+class _RecallFlashcardsStrip extends StatefulWidget {
+  final List<dynamic> items;
+  final Color accent;
+
+  const _RecallFlashcardsStrip({required this.items, required this.accent});
+
+  @override
+  State<_RecallFlashcardsStrip> createState() => _RecallFlashcardsStripState();
+}
+
+class _RecallFlashcardsStripState extends State<_RecallFlashcardsStrip> {
+  final Set<int> _revealed = <int>{};
+  bool _collapsed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final valid = widget.items
+        .whereType<Map>()
+        .where((m) =>
+            (m['keyword'] ?? '').toString().trim().isNotEmpty &&
+            (m['point'] ?? '').toString().trim().isNotEmpty)
+        .toList();
+    if (valid.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.3)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFF59E0B).withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _collapsed = !_collapsed),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.style_rounded, color: Color(0xFFB45309), size: 16),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Quick Recall Flashcards (${valid.length})',
+                    style: const TextStyle(
+                      color: Color(0xFF451A03),
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const Text(
+                  'Tap to flip',
+                  style: TextStyle(
+                    color: Color(0xFFB45309),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  _collapsed ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_up_rounded,
+                  color: const Color(0xFFB45309),
+                ),
+              ],
+            ),
+          ),
+          if (!_collapsed) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 114,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                itemCount: valid.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (context, idx) {
+                  final item = valid[idx];
+                  final String front = (item['keyword'] ?? '').toString().trim();
+                  final String back = (item['point'] ?? '').toString().trim();
+                  final bool isFlipped = _revealed.contains(idx);
+
+                  return GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        if (isFlipped) {
+                          _revealed.remove(idx);
+                        } else {
+                          _revealed.add(idx);
+                        }
+                      });
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      width: 225,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: isFlipped
+                              ? [const Color(0xFFECFDF5), const Color(0xFFD1FAE5)]
+                              : [const Color(0xFFFFFBEB), const Color(0xFFFEF3C7)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isFlipped
+                              ? widget.accent.withValues(alpha: 0.45)
+                              : const Color(0xFFF59E0B).withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                isFlipped ? 'ANSWER' : 'CARD ${idx + 1}/${valid.length}',
+                                style: TextStyle(
+                                  color: isFlipped ? widget.accent : const Color(0xFFB45309),
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.6,
+                                ),
+                              ),
+                              const Spacer(),
+                              Icon(
+                                isFlipped ? Icons.check_circle_rounded : Icons.touch_app_rounded,
+                                size: 14,
+                                color: isFlipped ? widget.accent : const Color(0xFFB45309),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Expanded(
+                            child: Center(
+                              child: SingleChildScrollView(
+                                physics: const BouncingScrollPhysics(),
+                                child: Text(
+                                  isFlipped ? back : front,
+                                  textAlign: TextAlign.left,
+                                  style: TextStyle(
+                                    color: isFlipped
+                                        ? const Color(0xFF064E3B)
+                                        : const Color(0xFF451A03),
+                                    fontSize: isFlipped ? 12.5 : 13,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// Topic Study Page inside Syllabus Book.
-/// Mirrors all StudyPage tabs & features (Note, Questions, Exam, Read Mode, Study Mode, Practice Exam),
-/// plus continuous Prev/Next book navigation, completion mark, bookmarks, and reader comfort settings.
+/// Features a spacious AppBar, 3-pill Study Actions strip (Read Mode, Study Mode, Quick Exam),
+/// interactive Recall Flashcards, Eye-Care Paper surfaces, Chapter Jump Drawer, and Prev/Next Book Bar.
 class SyllabusTopicStudyPage extends StatefulWidget {
   final int topicId;
   final int rootId;
   final String topicTitle;
   final String bookTitle;
   final List<Map<String, dynamic>> orderedTopics;
+  final int initialTab;
 
   const SyllabusTopicStudyPage({
     super.key,
@@ -1488,6 +1785,7 @@ class SyllabusTopicStudyPage extends StatefulWidget {
     required this.topicTitle,
     required this.bookTitle,
     this.orderedTopics = const [],
+    this.initialTab = 0,
   });
 
   @override
@@ -1512,25 +1810,29 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
 
   Set<int> _completedIds = <int>{};
   Set<int> _bookmarkedIds = <int>{};
-  String _readerTheme = 'paper'; // 'paper' | 'light' | 'dark'
+  String _readerSurface = 'paper'; // 'paper' | 'mint' | 'sepia'
   double _textScale = 1.0;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(
+      length: 3,
+      vsync: this,
+      initialIndex: widget.initialTab.clamp(0, 2),
+    );
     _currentTopicId = widget.topicId;
     _keyword = widget.topicTitle;
     _initLoad();
   }
 
   Future<void> _initLoad() async {
-    final (theme, scale) = await _SyllabusProgressStore.getReaderPrefs();
+    final (surface, scale) = await _SyllabusProgressStore.getReaderPrefs();
     final done = await _SyllabusProgressStore.getCompleted(widget.rootId);
     final bms = await _SyllabusProgressStore.getBookmarks(widget.rootId);
     if (mounted) {
       setState(() {
-        _readerTheme = theme;
+        _readerSurface = (surface == 'mint' || surface == 'sepia') ? surface : 'paper';
         _textScale = scale;
         _completedIds = done;
         _bookmarkedIds = bms;
@@ -1675,6 +1977,144 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
     if (mounted) setState(() => _bookmarkedIds = updated);
   }
 
+  void _openQuickChapterDrawer() {
+    if (widget.orderedTopics.isEmpty) return;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.62,
+          minChildSize: 0.4,
+          maxChildSize: 0.88,
+          builder: (ctx, scrollCtrl) {
+            return Column(
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 16, 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.menu_book_rounded, color: AppTheme.primary, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${widget.bookTitle} (${widget.orderedTopics.length} Chapters)',
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.textDark,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, color: Colors.grey),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView.separated(
+                    controller: scrollCtrl,
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                    itemCount: widget.orderedTopics.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
+                    itemBuilder: (_, i) {
+                      final item = widget.orderedTopics[i];
+                      final int tid = int.tryParse((item['id'] ?? 0).toString()) ?? 0;
+                      final bool isCurrent = tid == _currentTopicId;
+                      final bool isDone = _completedIds.contains(tid);
+                      final int qCnt = int.tryParse((item['question_count'] ?? 0).toString()) ?? 0;
+
+                      return InkWell(
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _switchToTopicInBook(item);
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: isCurrent
+                                ? AppTheme.primary.withValues(alpha: 0.1)
+                                : const Color(0xFFF8FAF8),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isCurrent
+                                  ? AppTheme.primary.withValues(alpha: 0.4)
+                                  : Colors.grey.shade200,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 14,
+                                backgroundColor: isDone
+                                    ? AppTheme.primary
+                                    : (isCurrent
+                                        ? AppTheme.primary.withValues(alpha: 0.2)
+                                        : Colors.grey.shade200),
+                                child: isDone
+                                    ? const Icon(Icons.check_rounded, size: 15, color: Colors.white)
+                                    : Text(
+                                        '${i + 1}',
+                                        style: TextStyle(
+                                          color: isCurrent ? AppTheme.primary : AppTheme.textDark,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  (item['keyword'] ?? '').toString(),
+                                  style: TextStyle(
+                                    color: AppTheme.textDark,
+                                    fontSize: 13.5,
+                                    fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              if (qCnt > 0)
+                                Text(
+                                  '$qCnt Qs',
+                                  style: const TextStyle(
+                                    color: AppTheme.primary,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   void _openReaderSettingsSheet() {
     showModalBottomSheet(
       context: context,
@@ -1730,7 +2170,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
                             onTap: () {
                               setModalState(() {});
                               setState(() => _textScale = val);
-                              _SyllabusProgressStore.saveReaderPrefs(_readerTheme, val);
+                              _SyllabusProgressStore.saveReaderPrefs(_readerSurface, val);
                             },
                             child: Container(
                               padding: const EdgeInsets.symmetric(vertical: 9),
@@ -1755,18 +2195,18 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
                   ),
                   const SizedBox(height: 16),
                   const Text(
-                    'Reading Surface',
+                    'Book Paper Tone',
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.textMid),
                   ),
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      ('paper', 'Warm Paper', const Color(0xFFFBF8F1)),
-                      ('light', 'Crisp Light', const Color(0xFFF4FBF4)),
-                      ('dark', 'Night Slate', const Color(0xFF18221D)),
+                      ('paper', 'Warm Paper', const Color(0xFFF9F6EE)),
+                      ('mint', 'Fresh Mint', const Color(0xFFF4FBF4)),
+                      ('sepia', 'Eye-Care Sepia', const Color(0xFFF3EBDC)),
                     ].map((opt) {
                       final (key, label, swatch) = opt;
-                      final bool active = _readerTheme == key;
+                      final bool active = _readerSurface == key;
                       return Expanded(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -1774,7 +2214,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
                             borderRadius: BorderRadius.circular(12),
                             onTap: () {
                               setModalState(() {});
-                              setState(() => _readerTheme = key);
+                              setState(() => _readerSurface = key);
                               _SyllabusProgressStore.saveReaderPrefs(key, _textScale);
                             },
                             child: Container(
@@ -1790,8 +2230,8 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
                               child: Text(
                                 label,
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: key == 'dark' ? Colors.white : AppTheme.textDark,
+                                style: const TextStyle(
+                                  color: AppTheme.textDark,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -1812,12 +2252,10 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
   }
 
   Color get _surfaceBg {
-    if (_readerTheme == 'paper') return const Color(0xFFFBF8F1);
-    if (_readerTheme == 'dark') return const Color(0xFF131D18);
-    return AppTheme.background;
+    if (_readerSurface == 'sepia') return const Color(0xFFF3EBDC);
+    if (_readerSurface == 'mint') return const Color(0xFFF4FBF4);
+    return const Color(0xFFF9F6EE);
   }
-
-  bool get _isDarkSurface => _readerTheme == 'dark';
 
   @override
   Widget build(BuildContext context) {
@@ -1829,101 +2267,92 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
     return Scaffold(
       backgroundColor: _surfaceBg,
       bottomNavigationBar: showBookFooter ? _buildBottomBookBar(idx) : _buildMarkDoneOnlyBar(),
-      body: Stack(
+      body: Column(
         children: [
-          if (!_isDarkSurface) AppTheme.buildImmersiveBackground(context),
-          Column(
-            children: [
-              _buildTopicAppBar(topic, isStarred),
-              if (_children.isNotEmpty && !_isLoading) _buildSubTopicsStrip(),
-              Expanded(
-                child: _isLoading
-                    ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
-                    : _errorMessage.isNotEmpty
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    _errorMessage,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: _isDarkSurface ? Colors.white70 : AppTheme.textMid,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  ElevatedButton(
-                                    onPressed: _fetchMappedTopic,
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppTheme.primary,
-                                      foregroundColor: Colors.white,
-                                    ),
-                                    child: const Text('Retry'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        : Column(
+          _buildTopicAppBar(topic, isStarred),
+          if (_children.isNotEmpty && !_isLoading) _buildSubTopicsStrip(),
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
+                : _errorMessage.isNotEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Container(
-                                margin: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-                                padding: const EdgeInsets.all(4),
-                                decoration: BoxDecoration(
-                                  color: _isDarkSurface
-                                      ? Colors.white.withValues(alpha: 0.08)
-                                      : Colors.white.withValues(alpha: 0.7),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: _isDarkSurface
-                                        ? Colors.white.withValues(alpha: 0.14)
-                                        : Colors.white.withValues(alpha: 0.4),
-                                  ),
-                                ),
-                                child: TabBar(
-                                  controller: _tabController,
-                                  dividerColor: Colors.transparent,
-                                  indicatorSize: TabBarIndicatorSize.tab,
-                                  indicator: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(12),
-                                    color: AppTheme.primary,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: AppTheme.primary.withValues(alpha: 0.2),
-                                        blurRadius: 8,
-                                        offset: const Offset(0, 4),
-                                      ),
-                                    ],
-                                  ),
-                                  labelColor: Colors.white,
-                                  unselectedLabelColor: _isDarkSurface ? Colors.white70 : AppTheme.textMid,
-                                  labelStyle: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                  ),
-                                  tabs: [
-                                    const Tab(text: 'Note'),
-                                    Tab(text: _questions.isNotEmpty ? 'Questions (${_questions.length})' : 'Questions'),
-                                    const Tab(text: 'Exam'),
-                                  ],
-                                ),
+                              Text(
+                                _errorMessage,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: AppTheme.textMid),
                               ),
-                              Expanded(
-                                child: TabBarView(
-                                  controller: _tabController,
-                                  children: [
-                                    _buildNoteTab(topic),
-                                    _buildQuestionsTab(),
-                                    _buildExamTab(),
-                                  ],
+                              const SizedBox(height: 12),
+                              ElevatedButton(
+                                onPressed: _fetchMappedTopic,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.primary,
+                                  foregroundColor: Colors.white,
                                 ),
+                                child: const Text('Retry'),
                               ),
                             ],
                           ),
-              ),
-            ],
+                        ),
+                      )
+                    : Column(
+                        children: [
+                          Container(
+                            margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.85),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
+                            ),
+                            child: TabBar(
+                              controller: _tabController,
+                              dividerColor: Colors.transparent,
+                              indicatorSize: TabBarIndicatorSize.tab,
+                              indicator: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                color: AppTheme.primary,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppTheme.primary.withValues(alpha: 0.2),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              labelColor: Colors.white,
+                              unselectedLabelColor: AppTheme.textMid,
+                              labelStyle: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                              tabs: [
+                                const Tab(text: 'Note'),
+                                Tab(
+                                  text: _questions.isNotEmpty
+                                      ? 'Questions (${_questions.length})'
+                                      : 'Questions',
+                                ),
+                                const Tab(text: 'Exam'),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: TabBarView(
+                              controller: _tabController,
+                              children: [
+                                _buildNoteTab(topic),
+                                _buildQuestionsTab(),
+                                _buildExamTab(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
           ),
         ],
       ),
@@ -1931,52 +2360,71 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
   }
 
   Widget _buildTopicAppBar(String topic, bool isStarred) {
+    final bool isDone = _completedIds.contains(_currentTopicId);
     return SafeArea(
       bottom: false,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
+        padding: const EdgeInsets.fromLTRB(6, 8, 8, 8),
         decoration: BoxDecoration(
-          color: _isDarkSurface ? const Color(0xFF18251F) : Colors.white.withValues(alpha: 0.92),
+          color: Colors.white,
           border: Border(
-            bottom: BorderSide(
-              color: _isDarkSurface
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : Colors.black.withValues(alpha: 0.05),
-            ),
+            bottom: BorderSide(color: Colors.black.withValues(alpha: 0.06)),
           ),
         ),
         child: Row(
           children: [
             IconButton(
-              icon: Icon(
-                Icons.arrow_back_ios_new_rounded,
-                color: _isDarkSurface ? Colors.white : AppTheme.textDark,
-                size: 20,
-              ),
+              icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppTheme.textDark, size: 20),
               onPressed: () => Get.back(),
             ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    widget.bookTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppTheme.primary,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          widget.bookTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppTheme.primary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (isDone) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            'Done ✓',
+                            style: TextStyle(
+                              color: AppTheme.primary,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
+                  const SizedBox(height: 1),
                   Text(
                     topic,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: _isDarkSurface ? Colors.white : AppTheme.textDark,
+                    style: const TextStyle(
+                      color: AppTheme.textDark,
                       fontSize: 15.5,
                       fontWeight: FontWeight.w800,
+                      height: 1.2,
                     ),
                   ),
                 ],
@@ -1987,40 +2435,16 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
               tooltip: isStarred ? 'Remove Star' : 'Star for Revision',
               icon: Icon(
                 isStarred ? Icons.star_rounded : Icons.star_border_rounded,
-                color: isStarred ? const Color(0xFFF59E0B) : (_isDarkSurface ? Colors.white60 : AppTheme.textMid),
+                color: isStarred ? const Color(0xFFF59E0B) : AppTheme.textMid,
                 size: 22,
               ),
               onPressed: _toggleBookmark,
             ),
             IconButton(
               visualDensity: VisualDensity.compact,
-              tooltip: 'Reading Comfort (Size & Theme)',
-              icon: Icon(
-                Icons.text_fields_rounded,
-                color: _isDarkSurface ? Colors.white70 : AppTheme.primary,
-                size: 21,
-              ),
+              tooltip: 'Reading Comfort',
+              icon: const Icon(Icons.text_fields_rounded, color: AppTheme.primary, size: 21),
               onPressed: _openReaderSettingsSheet,
-            ),
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: 'Open Read Mode (Swipe Pages)',
-              icon: Icon(
-                Icons.chrome_reader_mode_rounded,
-                color: _isDarkSurface ? Colors.white70 : AppTheme.primary,
-                size: 21,
-              ),
-              onPressed: () => _launchReadMode(topic),
-            ),
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: 'Open Study Mode',
-              icon: Icon(
-                Icons.auto_stories_rounded,
-                color: _isDarkSurface ? Colors.white70 : AppTheme.primary,
-                size: 21,
-              ),
-              onPressed: () => _launchStudyMode(topic),
             ),
           ],
         ),
@@ -2062,7 +2486,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
       decoration: BoxDecoration(
-        color: _isDarkSurface ? const Color(0xFF18251F) : Colors.white,
+        color: Colors.white,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.06),
@@ -2084,12 +2508,39 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
                   : null,
             ),
             const SizedBox(width: 8),
+            InkWell(
+              onTap: _openQuickChapterDrawer,
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3F4F6),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.list_alt_rounded, size: 15, color: AppTheme.textDark),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${idx + 1}/${widget.orderedTopics.length}',
+                      style: const TextStyle(
+                        color: AppTheme.textDark,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
             Expanded(
               child: InkWell(
                 onTap: _toggleDone,
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+                  padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
                   decoration: BoxDecoration(
                     color: isDone
                         ? AppTheme.primary
@@ -2104,15 +2555,13 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
                     children: [
                       Icon(
                         isDone ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded,
-                        size: 16,
+                        size: 15,
                         color: isDone ? Colors.white : AppTheme.primary,
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
                       Flexible(
                         child: Text(
-                          isDone
-                              ? 'Completed (${idx + 1}/${widget.orderedTopics.length})'
-                              : 'Mark Done (${idx + 1}/${widget.orderedTopics.length})',
+                          isDone ? 'Done' : 'Mark Done',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -2148,7 +2597,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       decoration: BoxDecoration(
-        color: _isDarkSurface ? const Color(0xFF18251F) : Colors.white,
+        color: Colors.white,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.06),
@@ -2167,7 +2616,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
               isDone ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded,
               size: 18,
             ),
-            label: Text(isDone ? 'Completed' : 'Mark Chapter Completed'),
+            label: Text(isDone ? 'Chapter Completed ✓' : 'Mark Chapter Completed'),
             style: ElevatedButton.styleFrom(
               backgroundColor: isDone ? AppTheme.primary : AppTheme.primary.withValues(alpha: 0.12),
               foregroundColor: isDone ? Colors.white : AppTheme.primary,
@@ -2187,25 +2636,21 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
     bool iconTrailing = false,
     VoidCallback? onTap,
   }) {
-    final Color fg = enabled
-        ? (_isDarkSurface ? Colors.white : AppTheme.textDark)
-        : Colors.grey.shade400;
+    final Color fg = enabled ? AppTheme.textDark : Colors.grey.shade400;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
         decoration: BoxDecoration(
-          color: _isDarkSurface
-              ? Colors.white.withValues(alpha: enabled ? 0.1 : 0.03)
-              : Colors.grey.shade100,
+          color: Colors.grey.shade100,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (!iconTrailing) ...[
-              Icon(icon, size: 16, color: fg),
+              Icon(icon, size: 15, color: fg),
               const SizedBox(width: 4),
             ],
             Text(
@@ -2214,7 +2659,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
             ),
             if (iconTrailing) ...[
               const SizedBox(width: 4),
-              Icon(icon, size: 16, color: fg),
+              Icon(icon, size: 15, color: fg),
             ],
           ],
         ),
@@ -2223,10 +2668,11 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
   }
 
   Widget _buildSubTopicsStrip() {
-    return SizedBox(
-      height: 40,
+    return Container(
+      height: 42,
+      color: Colors.white.withValues(alpha: 0.6),
       child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
         scrollDirection: Axis.horizontal,
         itemCount: _children.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
@@ -2252,6 +2698,90 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
     );
   }
 
+  Widget _buildQuickActionRow(String topicName) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: [
+          Expanded(
+            child: _quickActionPill(
+              icon: Icons.chrome_reader_mode_rounded,
+              label: 'Swipe Read',
+              color: const Color(0xFF0284C7),
+              onTap: () => _launchReadMode(topicName),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _quickActionPill(
+              icon: Icons.auto_stories_rounded,
+              label: 'Study Mode',
+              color: AppTheme.primary,
+              onTap: () => _launchStudyMode(topicName),
+            ),
+          ),
+          if (_questions.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: _quickActionPill(
+                icon: Icons.bolt_rounded,
+                label: 'Quiz (${_questions.length})',
+                color: const Color(0xFF7C3AED),
+                onTap: () => Get.toNamed('/studyExam', arguments: _questions.toList()),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _quickActionPill({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: color.withValues(alpha: 0.28)),
+          boxShadow: [
+            BoxShadow(
+              color: color.withValues(alpha: 0.06),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 15, color: color),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildNoteTab(String topicName) {
     final bool hasAnyNote = _description.isNotEmpty ||
         _summary.isNotEmpty ||
@@ -2268,7 +2798,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF1B8A4E), Color(0xFF27AE60)],
+                colors: [Color(0xFF15803D), Color(0xFF22C55E)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -2292,7 +2822,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
                       ),
                       const SizedBox(height: 2),
                       const Text(
-                        'Select a chapter below to read its notes & practice',
+                        'Tap any chapter to read its full notes & quiz',
                         style: TextStyle(color: Colors.white70, fontSize: 12),
                       ),
                     ],
@@ -2328,9 +2858,8 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
                 onTap: () => _openChildOrStudyMode(cname),
                 leading: CircleAvatar(
                   radius: 17,
-                  backgroundColor: chDone
-                      ? AppTheme.primary
-                      : AppTheme.primary.withValues(alpha: 0.12),
+                  backgroundColor:
+                      chDone ? AppTheme.primary : AppTheme.primary.withValues(alpha: 0.12),
                   child: chDone
                       ? const Icon(Icons.check_rounded, size: 17, color: Colors.white)
                       : Text(
@@ -2352,7 +2881,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
                 ),
                 subtitle: chHasNote
                     ? const Text(
-                        'Includes Notes & Revision Cards',
+                        'Notes & Revision Cards Ready',
                         style: TextStyle(color: Color(0xFF0284C7), fontSize: 11.5),
                       )
                     : null,
@@ -2373,13 +2902,9 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
             children: [
               Icon(Icons.notes_rounded, size: 48, color: Colors.grey.shade400),
               const SizedBox(height: 12),
-              Text(
+              const Text(
                 'No Note Available',
-                style: TextStyle(
-                  color: _isDarkSurface ? Colors.white70 : Colors.grey,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: TextStyle(color: Colors.grey, fontSize: 15, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 10),
               if (_questions.isNotEmpty)
@@ -2402,43 +2927,13 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
     final media = MediaQuery.of(context);
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Quick immersive Swipe Read Mode banner right inside Note tab
-          InkWell(
-            onTap: () => _launchReadMode(topicName),
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0284C7).withValues(alpha: _isDarkSurface ? 0.22 : 0.08),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: const Color(0xFF0284C7).withValues(alpha: 0.28),
-                ),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.chrome_reader_mode_rounded, color: Color(0xFF0284C7), size: 19),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Open Distraction-Free Swipe Read Mode',
-                      style: TextStyle(
-                        color: _isDarkSurface ? Colors.white : const Color(0xFF0C4A6E),
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const Icon(Icons.swipe_rounded, color: Color(0xFF0284C7), size: 18),
-                ],
-              ),
-            ),
-          ),
+          _buildQuickActionRow(topicName),
+          if (_pointByPoint.isNotEmpty)
+            _RecallFlashcardsStrip(items: _pointByPoint, accent: AppTheme.primary),
           MediaQuery(
             data: media.copyWith(textScaler: TextScaler.linear(_textScale)),
             child: ClassifiedStudyContentWidget(
@@ -2468,13 +2963,9 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
             children: [
               Icon(Icons.quiz_outlined, size: 48, color: Colors.grey.shade400),
               const SizedBox(height: 12),
-              Text(
+              const Text(
                 'No Questions Mapped',
-                style: TextStyle(
-                  color: _isDarkSurface ? Colors.white70 : Colors.grey,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: TextStyle(color: Colors.grey, fontSize: 15, fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -2489,10 +2980,10 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
           child: Row(
             children: [
-              Text(
+              const Text(
                 'Question Feed',
                 style: TextStyle(
-                  color: _isDarkSurface ? Colors.white : AppTheme.textDark,
+                  color: AppTheme.textDark,
                   fontWeight: FontWeight.bold,
                   fontSize: 15,
                 ),
@@ -2548,14 +3039,10 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
             children: [
               Icon(Icons.assignment_outlined, size: 48, color: Colors.grey.shade400),
               const SizedBox(height: 12),
-              Text(
+              const Text(
                 'No Questions Available for Practice Exam',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: _isDarkSurface ? Colors.white70 : Colors.grey,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: TextStyle(color: Colors.grey, fontSize: 15, fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -2571,32 +3058,31 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
           Container(
             padding: const EdgeInsets.all(32),
             decoration: BoxDecoration(
-              color: _isDarkSurface ? Colors.white.withValues(alpha: 0.08) : AppTheme.background,
+              color: Colors.white,
               shape: BoxShape.circle,
               border: Border.all(color: AppTheme.primary.withValues(alpha: 0.15), width: 2),
+              boxShadow: [
+                BoxShadow(
+                  color: AppTheme.primary.withValues(alpha: 0.1),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
             ),
             child: const Icon(Icons.rocket_launch_rounded, size: 64, color: AppTheme.primary),
           ),
           const SizedBox(height: 32),
-          Text(
+          const Text(
             'Ready for a Challenge?',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: _isDarkSurface ? Colors.white : const Color(0xFF0D3320),
-            ),
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0D3320)),
           ),
           const SizedBox(height: 12),
           Text(
             'Test your knowledge with a practice session based on these ${_questions.length} questions.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: _isDarkSurface ? Colors.white70 : Colors.grey.shade600,
-              fontSize: 15,
-              height: 1.5,
-            ),
+            style: TextStyle(color: Colors.grey.shade600, fontSize: 15, height: 1.5),
           ),
-          const SizedBox(height: 48),
+          const SizedBox(height: 44),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
             child: SizedBox(
