@@ -450,6 +450,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     } else if (_requestedKeyword.isNotEmpty) {
       qp['keyword'] = _requestedKeyword;
     }
+    qp['strict_root'] = '1';
 
     if (qp.isEmpty) {
       setState(() {
@@ -2579,6 +2580,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
         queryParameters: {
           'kid': nextId.toString(),
           if (widget.rootId > 0) 'root_kid': widget.rootId.toString(),
+          if (widget.bookTitle.trim().isNotEmpty) 'root_keyword': widget.bookTitle.trim(),
         },
       );
       final res = await AppHttpClient.get(
@@ -2622,6 +2624,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
         queryParameters: {
           'kid': _currentTopicId.toString(),
           if (widget.rootId > 0) 'root_kid': widget.rootId.toString(),
+          if (widget.bookTitle.trim().isNotEmpty) 'root_keyword': widget.bookTitle.trim(),
         },
       );
       final res = await AppHttpClient.get(
