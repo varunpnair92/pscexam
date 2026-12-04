@@ -478,16 +478,21 @@ class SmartNoteParser {
     final plainDesc = plainDescBuf.toString().trim();
     if (plainDesc.isNotEmpty) {
       for (final rawLine in plainDesc.split('\n')) {
-        final line = rawLine.trim();
+        final line = rawLine.trim().replaceFirst(_leadingBulletRe, '').trim();
         if (line.isEmpty) continue;
         // Split sentences cleanly
         for (final sentence in _splitSentences(line)) {
-          final norm = normalizeForDedup(sentence);
+          final cleanSentence = sentence.replaceFirst(_leadingBulletRe, '').trim();
+          if (cleanSentence.isEmpty ||
+              RegExp(r'^\d+[\.\)]?$').hasMatch(cleanSentence)) {
+            continue;
+          }
+          final norm = normalizeForDedup(cleanSentence);
           if (norm.isEmpty || seenOverview.contains(norm)) continue;
           // Skip if exact same sentence already appears as the only summary line
           if (sectionBodyNorms.contains(norm)) continue;
           seenOverview.add(norm);
-          overviewPoints.add(sentence);
+          overviewPoints.add(cleanSentence);
         }
       }
     }
@@ -715,6 +720,10 @@ class SmartNoteParser {
         .replaceAllMapped(
           RegExp(r'\b([A-Za-z])\.\s*'),
           (m) => '${m.group(1)}__ENGDOT__ ',
+        )
+        .replaceAllMapped(
+          RegExp(r'(?:^|(?<=\s))(\d+)\.\s+'),
+          (m) => '${m.group(1)}__NUMDOT__ ',
         );
 
     final pieces = protected.split(RegExp(r'(?<=[\.\?!])\s+'));
@@ -731,6 +740,7 @@ class SmartNoteParser {
           .replaceAll('Prof__DOT__', 'Prof.')
           .replaceAll('__MALDOT__', '.')
           .replaceAll('__ENGDOT__', '.')
+          .replaceAll('__NUMDOT__', '.')
           .trim();
       if (restored.isNotEmpty) out.add(restored);
     }
