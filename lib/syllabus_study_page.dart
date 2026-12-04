@@ -104,6 +104,62 @@ class _SyllabusProgressStore {
   }
 }
 
+/// Session response cache for Syllabus books & topics so switching chapters,
+/// stepping Prev/Next, or revisiting back inside a course loads in 0ms.
+class _SyllabusResponseMemoryCache {
+  static const Duration _ttl = Duration(minutes: 5);
+  static const int _maxBooks = 15;
+  static const int _maxTopics = 60;
+
+  static final Map<String, (DateTime, Map<String, dynamic>)> _books = {};
+  static final Map<String, (DateTime, Map<String, dynamic>)> _topics = {};
+
+  static Map<String, dynamic>? getBook(String key) {
+    final entry = _books[key];
+    if (entry == null) return null;
+    if (DateTime.now().difference(entry.$1) > _ttl) {
+      _books.remove(key);
+      return null;
+    }
+    return entry.$2;
+  }
+
+  static void putBook(String key, Map<String, dynamic> data) {
+    if (_books.length >= _maxBooks && !_books.containsKey(key)) {
+      _books.remove(_books.keys.first);
+    }
+    _books[key] = (DateTime.now(), data);
+  }
+
+  static Map<String, dynamic>? getTopic(int rootId, int topicId) {
+    final key = '$rootId:$topicId';
+    final entry = _topics[key];
+    if (entry == null) return null;
+    if (DateTime.now().difference(entry.$1) > _ttl) {
+      _topics.remove(key);
+      return null;
+    }
+    return entry.$2;
+  }
+
+  static void putTopic(int rootId, int topicId, Map<String, dynamic> data) {
+    final key = '$rootId:$topicId';
+    if (_topics.length >= _maxTopics && !_topics.containsKey(key)) {
+      _topics.remove(_topics.keys.first);
+    }
+    _topics[key] = (DateTime.now(), data);
+  }
+
+  static void invalidateBookAndTopics(String bookKey, int rootId) {
+    _books.remove(bookKey);
+    if (rootId > 0) {
+      _books.remove('kid:$rootId');
+      final prefix = '$rootId:';
+      _topics.removeWhere((k, _) => k.startsWith(prefix));
+    }
+  }
+}
+
 /// Course-wise Interactive Syllabus Book Page (navigation: `syllabusstudy`).
 /// Shows strictly mapped course chapters in an immersive learning-path layout,
 /// unwrapping redundant single-child container folders so lessons sit front and center.
@@ -366,53 +422,76 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     }
   }
 
-  Future<void> _fetchSyllabusBook() async {
+  void _applyBookPayload(Map<String, dynamic> decoded) {
+    final rootMap = (decoded['root'] is Map)
+        ? Map<String, dynamic>.from(decoded['root'])
+        : <String, dynamic>{};
+    final rawList = (decoded['chapters'] is List) ? (decoded['chapters'] as List) : const [];
+    final parsedChapters = rawList
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+
+    setState(() {
+      _root = rootMap;
+      _rawChapters = parsedChapters;
+      _prepareInitialNavigation(parsedChapters);
+      _buildOrderedStudyList(_displayChapters);
+      _totalMappedQuestions =
+          int.tryParse((decoded['total_mapped_questions'] ?? 0).toString()) ?? 0;
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _fetchSyllabusBook({bool forceRefresh = false}) async {
+    final Map<String, String> qp = {};
+    if (_requestedKid != null && _requestedKid! > 0) {
+      qp['kid'] = _requestedKid.toString();
+    } else if (_requestedKeyword.isNotEmpty) {
+      qp['keyword'] = _requestedKeyword;
+    }
+
+    if (qp.isEmpty) {
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'No syllabus keyword configured on this node.';
+      });
+      return;
+    }
+
+    final String cacheKey = (_requestedKid != null && _requestedKid! > 0)
+        ? 'kid:$_requestedKid'
+        : 'kw:${_requestedKeyword.toLowerCase()}';
+
+    if (forceRefresh) {
+      _SyllabusResponseMemoryCache.invalidateBookAndTopics(cacheKey, _rootId);
+    } else {
+      final cachedBook = _SyllabusResponseMemoryCache.getBook(cacheKey);
+      if (cachedBook != null) {
+        if (mounted) {
+          _errorMessage = '';
+          _applyBookPayload(cachedBook);
+          await _loadLocalProgress();
+        }
+        return;
+      }
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = '';
     });
 
     try {
-      final Map<String, String> qp = {};
-      if (_requestedKid != null && _requestedKid! > 0) {
-        qp['kid'] = _requestedKid.toString();
-      } else if (_requestedKeyword.isNotEmpty) {
-        qp['keyword'] = _requestedKeyword;
-      }
-
-      if (qp.isEmpty) {
-        setState(() {
-          _isLoading = false;
-          _errorMessage = 'No syllabus keyword configured on this node.';
-        });
-        return;
-      }
-
       final uri = Uri.parse(AppConfig.syllabusStudy).replace(queryParameters: qp);
       final res = await http.get(uri).timeout(const Duration(seconds: 12));
 
       if (res.statusCode == 200) {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));
         if (decoded is Map<String, dynamic>) {
-          final rootMap = (decoded['root'] is Map)
-              ? Map<String, dynamic>.from(decoded['root'])
-              : <String, dynamic>{};
-          final rawList = (decoded['chapters'] is List) ? (decoded['chapters'] as List) : const [];
-          final parsedChapters = rawList
-              .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e))
-              .toList();
-
+          _SyllabusResponseMemoryCache.putBook(cacheKey, decoded);
           if (mounted) {
-            setState(() {
-              _root = rootMap;
-              _rawChapters = parsedChapters;
-              _prepareInitialNavigation(parsedChapters);
-              _buildOrderedStudyList(_displayChapters);
-              _totalMappedQuestions =
-                  int.tryParse((decoded['total_mapped_questions'] ?? 0).toString()) ?? 0;
-              _isLoading = false;
-            });
+            _applyBookPayload(decoded);
             await _loadLocalProgress();
           }
           return;
@@ -591,7 +670,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                         ? _buildErrorState()
                         : RefreshIndicator(
                             color: _green1,
-                            onRefresh: _fetchSyllabusBook,
+                            onRefresh: () => _fetchSyllabusBook(forceRefresh: true),
                             child: ListView(
                               physics: const AlwaysScrollableScrollPhysics(
                                 parent: BouncingScrollPhysics(),
@@ -2438,7 +2517,94 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
     return cleaned;
   }
 
-  Future<void> _fetchMappedTopic() async {
+  void _applyTopicPayload(Map<String, dynamic> decoded) {
+    setState(() {
+      final kw = (decoded['keyword'] ?? '').toString().trim();
+      if (kw.isNotEmpty) _keyword = kw;
+      _description = _cleanText(decoded['description']);
+      _summary = _cleanText(decoded['summary']);
+      _point = _cleanText(decoded['point']);
+      _summaryLines = (decoded['summary_lines'] is List)
+          ? (decoded['summary_lines'] as List).map((e) => e.toString()).toList()
+          : [];
+      _pointByPoint = (decoded['point_by_point'] is List)
+          ? List<dynamic>.from(decoded['point_by_point'])
+          : [];
+      _children = (decoded['children'] is List)
+          ? (decoded['children'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : [];
+      _descendants = (decoded['descendants'] is List)
+          ? (decoded['descendants'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : [];
+      final rawQuestions = (decoded['questions'] is List)
+          ? List<dynamic>.from(decoded['questions'])
+          : <dynamic>[];
+      final parsedForScope = SmartNoteParser.parseSyllabusStudyData(
+        topicTitle: _keyword,
+        description: _description,
+        summary: _summary,
+        summaryLines: _summaryLines,
+        point: _point,
+        apiPointByPoint: _pointByPoint,
+      );
+      _questions = SmartNoteParser.filterLeakedLeafQuestions(
+        topicTitle: _keyword,
+        parsedNote: parsedForScope,
+        questions: rawQuestions,
+        isLeaf: _children.isEmpty && _descendants.isEmpty,
+      );
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _prefetchAdjacentTopic() async {
+    final int idx = _currentOrderIndex;
+    if (idx < 0 || idx + 1 >= widget.orderedTopics.length) return;
+    final int nextId = int.tryParse((widget.orderedTopics[idx + 1]['id'] ?? 0).toString()) ?? 0;
+    if (nextId <= 0 || _SyllabusResponseMemoryCache.getTopic(widget.rootId, nextId) != null) {
+      return;
+    }
+    try {
+      final uri = Uri.parse(AppConfig.syllabusStudyTopic).replace(
+        queryParameters: {
+          'kid': nextId.toString(),
+          if (widget.rootId > 0) 'root_kid': widget.rootId.toString(),
+        },
+      );
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+        if (decoded is Map<String, dynamic>) {
+          _SyllabusResponseMemoryCache.putTopic(widget.rootId, nextId, decoded);
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _fetchMappedTopic({bool forceRefresh = false}) async {
+    if (!forceRefresh) {
+      final cached = _SyllabusResponseMemoryCache.getTopic(widget.rootId, _currentTopicId);
+      if (cached != null) {
+        if (mounted) {
+          _errorMessage = '';
+          _applyTopicPayload(cached);
+          await _SyllabusProgressStore.setLastOpened(
+            widget.rootId,
+            _currentTopicId,
+            _keyword,
+          );
+          _prefetchAdjacentTopic();
+        }
+        return;
+      }
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = '';
@@ -2456,55 +2622,15 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
       if (res.statusCode == 200) {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));
         if (decoded is Map<String, dynamic>) {
+          _SyllabusResponseMemoryCache.putTopic(widget.rootId, _currentTopicId, decoded);
           if (mounted) {
-            setState(() {
-              final kw = (decoded['keyword'] ?? '').toString().trim();
-              if (kw.isNotEmpty) _keyword = kw;
-              _description = _cleanText(decoded['description']);
-              _summary = _cleanText(decoded['summary']);
-              _point = _cleanText(decoded['point']);
-              _summaryLines = (decoded['summary_lines'] is List)
-                  ? (decoded['summary_lines'] as List).map((e) => e.toString()).toList()
-                  : [];
-              _pointByPoint = (decoded['point_by_point'] is List)
-                  ? List<dynamic>.from(decoded['point_by_point'])
-                  : [];
-              _children = (decoded['children'] is List)
-                  ? (decoded['children'] as List)
-                      .whereType<Map>()
-                      .map((e) => Map<String, dynamic>.from(e))
-                      .toList()
-                  : [];
-              _descendants = (decoded['descendants'] is List)
-                  ? (decoded['descendants'] as List)
-                      .whereType<Map>()
-                      .map((e) => Map<String, dynamic>.from(e))
-                      .toList()
-                  : [];
-              final rawQuestions = (decoded['questions'] is List)
-                  ? List<dynamic>.from(decoded['questions'])
-                  : <dynamic>[];
-              final parsedForScope = SmartNoteParser.parseSyllabusStudyData(
-                topicTitle: _keyword,
-                description: _description,
-                summary: _summary,
-                summaryLines: _summaryLines,
-                point: _point,
-                apiPointByPoint: _pointByPoint,
-              );
-              _questions = SmartNoteParser.filterLeakedLeafQuestions(
-                topicTitle: _keyword,
-                parsedNote: parsedForScope,
-                questions: rawQuestions,
-                isLeaf: _children.isEmpty && _descendants.isEmpty,
-              );
-              _isLoading = false;
-            });
+            _applyTopicPayload(decoded);
             await _SyllabusProgressStore.setLastOpened(
               widget.rootId,
               _currentTopicId,
               _keyword,
             );
+            _prefetchAdjacentTopic();
           }
           return;
         }
