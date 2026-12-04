@@ -616,7 +616,12 @@ class HomeController extends GetxController {
       Get.toNamed(routeName, arguments: {
         "title": name, 
         "keywords": keywords,
-        "endpoint": url
+        "endpoint": url,
+        "rootKeyword": AuthController.instance.selectedCourseName.value.trim(),
+        "hierarchyPath": [
+          AuthController.instance.selectedCourseName.value.trim(),
+          if (name.trim().isNotEmpty) name.trim(),
+        ],
       });
     }
   }

@@ -143,11 +143,17 @@ class NavigationSlideController extends GetxController {
         keywords = [item["keyword"].toString()];
       }
 
+      final String courseRoot = AuthController.instance.selectedCourseName.value.trim();
       Map<String, dynamic> routeArgs = {
         "keywords": keywords,
         "title": title,
         "endpoint": urlStr,
         "id": int.tryParse(item["id"]?.toString() ?? "0") ?? 0,
+        "rootKeyword": courseRoot,
+        "hierarchyPath": [
+          if (courseRoot.isNotEmpty) courseRoot,
+          if (title.trim().isNotEmpty) title.trim(),
+        ],
       };
 
       if (nav.toLowerCase() == '/syllabusstudy') {

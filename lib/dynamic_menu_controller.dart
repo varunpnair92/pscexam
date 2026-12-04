@@ -229,12 +229,21 @@ class DynamicMenuController extends GetxController {
         keywords = [item["keyword"].toString()];
       }
 
+      final String courseRoot = AuthController.instance.selectedCourseName.value.trim();
+      final List<String> hPath = [
+        if (courseRoot.isNotEmpty) courseRoot,
+        for (final k in keys)
+          if (k.trim().isNotEmpty && k.trim().toUpperCase() != 'STUDY') k.trim(),
+        if (title.trim().isNotEmpty) title.trim(),
+      ];
       Map<String, dynamic> routeArgs = {
         "keywords": keywords,
         "title": title,
         "endpoint": urlStr,
         "items": item["children"],
         "initialTab": 1,
+        "rootKeyword": courseRoot,
+        "hierarchyPath": hPath,
       };
       if (item["id"] != null) {
         routeArgs["id"] = int.tryParse(item["id"].toString()) ?? 0;
@@ -308,10 +317,19 @@ class DynamicMenuController extends GetxController {
       keywords = [item["keyword"].toString()];
     }
 
+    final String courseRoot = AuthController.instance.selectedCourseName.value.trim();
+    final List<String> hPath = [
+      if (courseRoot.isNotEmpty) courseRoot,
+      for (final k in keys)
+        if (k.trim().isNotEmpty && k.trim().toUpperCase() != 'STUDY') k.trim(),
+      if (title.trim().isNotEmpty) title.trim(),
+    ];
     Map<String, dynamic> routeArgs = {
       "title": title,
       "keywords": keywords,
       "endpoint": item["url"] ?? "",
+      "rootKeyword": courseRoot,
+      "hierarchyPath": hPath,
     };
     if (item["id"] != null) {
       routeArgs["id"] = int.tryParse(item["id"].toString()) ?? 0;

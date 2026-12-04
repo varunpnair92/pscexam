@@ -16,6 +16,8 @@ class StudyController extends GetxController {
 
   /// BREADCRUMB
   var keys = <String>[].obs;
+  var rootKeyword = "".obs;
+  var activeHierarchyPath = <String>[].obs;
   var searchQuery = "".obs;
 
   List<dynamic> get displayedItems {
@@ -74,6 +76,29 @@ class StudyController extends GetxController {
     }
   }
 
+  List<String> _buildHierarchyPath({String? extraLeaf}) {
+    final List<String> path = [];
+    void addStep(String raw) {
+      final clean = raw.trim();
+      if (clean.isEmpty || clean.toUpperCase() == 'STUDY') return;
+      if (path.isEmpty || path.last.toLowerCase() != clean.toLowerCase()) {
+        path.add(clean);
+      }
+    }
+
+    final rk = rootKeyword.value.trim().isNotEmpty
+        ? rootKeyword.value.trim()
+        : AuthController.instance.selectedCourseName.value.trim();
+    if (rk.isNotEmpty) addStep(rk);
+    for (final k in keys) {
+      addStep(k);
+    }
+    if (extraLeaf != null) {
+      addStep(extraLeaf);
+    }
+    return path;
+  }
+
   void loadArguments(dynamic args) {
     if (args == null) return;
 
@@ -86,6 +111,32 @@ class StudyController extends GetxController {
       kws = [title];
     }
 
+    final String argRoot = (args["rootKeyword"] ?? "").toString().trim();
+    rootKeyword.value = argRoot.isNotEmpty
+        ? argRoot
+        : AuthController.instance.selectedCourseName.value.trim();
+
+    final List<String> argPath = [];
+    if (args["hierarchyPath"] is List) {
+      for (final p in (args["hierarchyPath"] as List)) {
+        final s = p.toString().trim();
+        if (s.isNotEmpty && s.toUpperCase() != 'STUDY') {
+          if (argPath.isEmpty || argPath.last.toLowerCase() != s.toLowerCase()) {
+            argPath.add(s);
+          }
+        }
+      }
+    }
+    if (argPath.isEmpty) {
+      if (rootKeyword.value.isNotEmpty) argPath.add(rootKeyword.value);
+      final cleanTitle = title.trim();
+      if (cleanTitle.isNotEmpty &&
+          (argPath.isEmpty || argPath.last.toLowerCase() != cleanTitle.toLowerCase())) {
+        argPath.add(cleanTitle);
+      }
+    }
+    activeHierarchyPath.assignAll(argPath);
+
     keys.clear();
     keys.add(title);
     if (args["initialTab"] != null) {
@@ -94,15 +145,31 @@ class StudyController extends GetxController {
       initialTab.value = 1;
     }
     showQuestions.value = true;
-    fetchQuestionsByKeyword(kws);
+    fetchQuestionsByKeyword(
+      kws,
+      rootKw: rootKeyword.value,
+      hierarchyPath: activeHierarchyPath.toList(),
+    );
 
     final String noteKw = (args["noteKeyword"] ?? "").toString().trim();
     if (noteKw.isNotEmpty) {
-      fetchKeywordDescription(noteKw);
+      fetchKeywordDescription(
+        noteKw,
+        rootKw: rootKeyword.value,
+        hierarchyPath: activeHierarchyPath.toList(),
+      );
     } else if (kws.isNotEmpty) {
-      fetchKeywordDescription(kws.last);
+      fetchKeywordDescription(
+        kws.last,
+        rootKw: rootKeyword.value,
+        hierarchyPath: activeHierarchyPath.toList(),
+      );
     } else {
-      fetchKeywordDescription(title);
+      fetchKeywordDescription(
+        title,
+        rootKw: rootKeyword.value,
+        hierarchyPath: activeHierarchyPath.toList(),
+      );
     }
   }
 
@@ -256,6 +323,7 @@ class StudyController extends GetxController {
         }
       }
 
+      rootKeyword.value = (rootNode?["name"] ?? selectedName).toString().trim();
       items.value = children;
       keys.clear();
       keys.add(topTitle);
@@ -421,8 +489,14 @@ class StudyController extends GetxController {
       keywords = [name];
     }
 
-    fetchQuestionsByKeyword(keywords);
-    fetchKeywordDescription(lastKeyword);
+    final List<String> hPath = _buildHierarchyPath(extraLeaf: name);
+    activeHierarchyPath.assignAll(hPath);
+    final String activeRoot = rootKeyword.value.trim().isNotEmpty
+        ? rootKeyword.value.trim()
+        : AuthController.instance.selectedCourseName.value.trim();
+
+    fetchQuestionsByKeyword(keywords, rootKw: activeRoot, hierarchyPath: hPath);
+    fetchKeywordDescription(lastKeyword, rootKw: activeRoot, hierarchyPath: hPath);
 
     // Route based on navigation metadata from hierarchy
     if (navigation.isNotEmpty) {
@@ -446,7 +520,12 @@ class StudyController extends GetxController {
         // fully dynamic API-driven route
         Get.toNamed(
           routeName,
-          arguments: {"title": name, "keywords": keywords},
+          arguments: {
+            "title": name,
+            "keywords": keywords,
+            "rootKeyword": activeRoot,
+            "hierarchyPath": hPath,
+          },
         );
       }
       return;
@@ -486,7 +565,11 @@ class StudyController extends GetxController {
   }
 
   /// QUESTIONS
-  Future<void> fetchQuestionsByKeyword(List<String> keywords) async {
+  Future<void> fetchQuestionsByKeyword(
+    List<String> keywords, {
+    String? rootKw,
+    List<String>? hierarchyPath,
+  }) async {
     // 🔥 NEW: Check for Live Exam EXACT Match (prioritize full live exams over fuzzy keywords)
     if (keywords.length == 1) {
       final homeCtrl = Get.find<HomeController>();
@@ -514,9 +597,19 @@ class StudyController extends GetxController {
       }
     }
 
+    final Map<String, dynamic> body = {"keywords": keywords};
+    final String effectiveRoot = (rootKw ?? rootKeyword.value).trim();
+    final List<String> effectivePath = hierarchyPath ?? activeHierarchyPath.toList();
+    if (effectiveRoot.isNotEmpty) {
+      body["root_keyword"] = effectiveRoot;
+    }
+    if (effectivePath.isNotEmpty) {
+      body["hierarchy_path"] = effectivePath;
+    }
+
     final res = await AppHttpClient.postJson(
       Uri.parse(AppConfig.keywordQuestions),
-      body: {"keywords": keywords},
+      body: body,
       cacheTtl: const Duration(minutes: 15),
     );
 
@@ -526,7 +619,11 @@ class StudyController extends GetxController {
   }
 
   /// DESCRIPTION + CLASSIFIED SUMMARY (for Study Mode Note tab)
-  Future<void> fetchKeywordDescription(String keyword) async {
+  Future<void> fetchKeywordDescription(
+    String keyword, {
+    String? rootKw,
+    List<String>? hierarchyPath,
+  }) async {
     final cleanKw = keyword.trim();
     if (cleanKw.isEmpty) return;
 
@@ -547,8 +644,15 @@ class StudyController extends GetxController {
     try {
       // 1. Primary: fetch combined Description + Classified Summary
       try {
+        final String effectiveRoot = (rootKw ?? rootKeyword.value).trim();
+        final List<String> effectivePath = hierarchyPath ?? activeHierarchyPath.toList();
+        final Map<String, String> qp = {
+          'keyword': cleanKw,
+          if (effectiveRoot.isNotEmpty) 'root_keyword': effectiveRoot,
+          if (effectivePath.isNotEmpty) 'hierarchy_path': effectivePath.join('|'),
+        };
         final sumUri = Uri.parse(AppConfig.keywordSearchSummary)
-            .replace(queryParameters: {'keyword': cleanKw});
+            .replace(queryParameters: qp);
         final sumRes = await AppHttpClient.get(
           sumUri,
           ttl: const Duration(minutes: 15),
