@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'feature_demo_model.dart';
 import 'feature_demo_controller.dart';
@@ -136,7 +136,11 @@ class _FeatureDemoDialogState extends State<FeatureDemoDialog>
     if (isTimeline) {
       try {
         final tUrl = "${AppConfig.keywordTimeline}${Uri.encodeComponent(trimmed)}/";
-        final res = await http.get(Uri.parse(tUrl)).timeout(const Duration(seconds: 5));
+        final res = await AppHttpClient.get(
+          Uri.parse(tUrl),
+          ttl: const Duration(minutes: 15),
+          timeout: const Duration(seconds: 5),
+        );
         if (res.statusCode == 200) {
           final decoded = jsonDecode(utf8.decode(res.bodyBytes));
           List rawTimeline = [];
@@ -189,7 +193,10 @@ class _FeatureDemoDialogState extends State<FeatureDemoDialog>
 
     if (isBattle) {
       try {
-        final res = await http.get(Uri.parse(AppConfig.battleExams)).timeout(const Duration(seconds: 4));
+        final res = await AppHttpClient.get(
+          Uri.parse(AppConfig.battleExams),
+          timeout: const Duration(seconds: 4),
+        );
         if (res.statusCode == 200) {
           final decoded = jsonDecode(utf8.decode(res.bodyBytes));
           List bList = [];
@@ -220,9 +227,12 @@ class _FeatureDemoDialogState extends State<FeatureDemoDialog>
 
     try {
       final url = "${AppConfig.keywordSearchSummary}?keyword=${Uri.encodeComponent(trimmed)}";
-      final res = await http
-          .get(Uri.parse(url), headers: {"Content-Type": "application/json"})
-          .timeout(const Duration(seconds: 4));
+      final res = await AppHttpClient.get(
+        Uri.parse(url),
+        headers: {"Content-Type": "application/json"},
+        ttl: const Duration(minutes: 15),
+        timeout: const Duration(seconds: 4),
+      );
 
       if (res.statusCode == 200) {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));

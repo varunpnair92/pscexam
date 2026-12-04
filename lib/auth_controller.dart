@@ -4,7 +4,7 @@ import 'package:get/get.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'app_config.dart';
 import 'push_notification_service.dart';
@@ -195,7 +195,7 @@ class AuthController extends GetxController with WidgetsBindingObserver {
   // 🌍 Fetch details from API
   Future<bool> fetchUserDetails(String email) async {
     try {
-      final res = await http.get(Uri.parse("${AppConfig.getUserDetails}$email/"));
+      final res = await AppHttpClient.get(Uri.parse("${AppConfig.getUserDetails}$email/"));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         final String role = (data['userType'] ?? data['user_type'] ?? "trial").toString().toLowerCase().trim(); // Default to trial

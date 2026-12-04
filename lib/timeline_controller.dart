@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'timeline_model.dart';
 
@@ -62,7 +62,10 @@ class TimelineController extends GetxController {
       final encodedKeyword = Uri.encodeComponent(cleanKeyword);
       final url = "${AppConfig.keywordTimeline}$encodedKeyword/";
       
-      final res = await http.get(Uri.parse(url));
+      final res = await AppHttpClient.get(
+        Uri.parse(url),
+        ttl: const Duration(minutes: 15),
+      );
 
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);

@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 
 class KeywordSearchController extends GetxController {
@@ -141,7 +141,11 @@ class KeywordSearchController extends GetxController {
 
       try {
         final urlSum = "${AppConfig.keywordSearchSummary}?keyword=${Uri.encodeComponent(cleanKw)}";
-        final resSum = await http.get(Uri.parse(urlSum)).timeout(const Duration(seconds: 8));
+        final resSum = await AppHttpClient.get(
+          Uri.parse(urlSum),
+          ttl: const Duration(minutes: 15),
+          timeout: const Duration(seconds: 8),
+        );
         if (resSum.statusCode == 200) {
           final decoded = jsonDecode(utf8.decode(resSum.bodyBytes));
           if (decoded is Map) {
@@ -162,9 +166,11 @@ class KeywordSearchController extends GetxController {
 
       if (desc.isEmpty || desc.toLowerCase() == 'null') {
         try {
-          final resDesc = await http
-              .get(Uri.parse('${AppConfig.keywordDesc}${Uri.encodeComponent(cleanKw)}/'))
-              .timeout(const Duration(seconds: 6));
+          final resDesc = await AppHttpClient.get(
+            Uri.parse('${AppConfig.keywordDesc}${Uri.encodeComponent(cleanKw)}/'),
+            ttl: const Duration(minutes: 15),
+            timeout: const Duration(seconds: 6),
+          );
           if (resDesc.statusCode == 200) {
             final d = jsonDecode(utf8.decode(resDesc.bodyBytes));
             if (d is Map && d['description'] != null) {
@@ -211,7 +217,11 @@ class KeywordSearchController extends GetxController {
       try {
         // Fetch from keyword-search-summary API (returns full self & child points in 1 request)
         final urlSum = "${AppConfig.keywordSearchSummary}?keyword=${Uri.encodeComponent(kw.trim())}&point_by_point=true";
-        final resSum = await http.get(Uri.parse(urlSum)).timeout(const Duration(seconds: 8));
+        final resSum = await AppHttpClient.get(
+          Uri.parse(urlSum),
+          ttl: const Duration(minutes: 15),
+          timeout: const Duration(seconds: 8),
+        );
         if (resSum.statusCode == 200) {
           final decoded = jsonDecode(utf8.decode(resSum.bodyBytes));
           if (decoded is Map) {
@@ -238,7 +248,11 @@ class KeywordSearchController extends GetxController {
       if (collected.isEmpty) {
         try {
           final urlMaster = "${AppConfig.masterKeywordPoints}?keyword=${Uri.encodeComponent(kw.trim())}";
-          final resMaster = await http.get(Uri.parse(urlMaster)).timeout(const Duration(seconds: 5));
+          final resMaster = await AppHttpClient.get(
+            Uri.parse(urlMaster),
+            ttl: const Duration(minutes: 15),
+            timeout: const Duration(seconds: 5),
+          );
           if (resMaster.statusCode == 200) {
             final decoded = jsonDecode(utf8.decode(resMaster.bodyBytes));
             if (decoded is Map && decoded['items'] is List) {
@@ -272,10 +286,10 @@ class KeywordSearchController extends GetxController {
         : keywordsList.toList();
 
     try {
-      final res = await http.post(
+      final res = await AppHttpClient.postJson(
         Uri.parse(AppConfig.keywordMultipleCombinedSimilarWithKeyword),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode({"keywords": targetKeywords}),
+        body: {"keywords": targetKeywords},
+        cacheTtl: const Duration(minutes: 15),
       );
 
       if (res.statusCode == 200) {

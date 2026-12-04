@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'image_slider_model.dart';
 
@@ -17,10 +17,10 @@ class ImageSliderController extends GetxController {
   Future<void> fetchSliderImages() async {
     try {
       isLoading(true);
-      final response = await http.post(
+      final response = await AppHttpClient.postJson(
         Uri.parse(AppConfig.ImageSlide),
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode({'category': 'slide'}),
+        body: {'category': 'slide'},
+        cacheTtl: const Duration(minutes: 10),
       );
       
       if (response.statusCode == 200) {

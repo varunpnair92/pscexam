@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_config.dart';
 import 'feature_demo_model.dart';
@@ -22,9 +22,11 @@ class FeatureDemoController extends GetxController {
   Future<void> fetchDemoNodes() async {
     try {
       isLoading.value = true;
-      final res = await http.get(Uri.parse(AppConfig.demoNodes)).timeout(
-            const Duration(seconds: 8),
-          );
+      final res = await AppHttpClient.get(
+        Uri.parse(AppConfig.demoNodes),
+        ttl: const Duration(minutes: 10),
+        timeout: const Duration(seconds: 8),
+      );
 
       if (res.statusCode == 200) {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));

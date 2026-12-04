@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:psc_exam/auth_controller.dart';
 import 'app_config.dart';
@@ -392,7 +392,7 @@ class HomeController extends GetxController {
     final int userId = Get.find<AuthController>().userId.value;
     statsLoading.value = true;
     try {
-      final res = await http.get(
+      final res = await AppHttpClient.get(
         Uri.parse('${AppConfig.userExamStats}$userId/'),
       );
       if (res.statusCode == 200) {
@@ -711,7 +711,10 @@ class HomeController extends GetxController {
   Future<void> _fetchAndNavigateSplash(int examId, dynamic item, String fallbackTitle) async {
     Get.dialog(Center(child: CircularProgressIndicator(color: const Color(0xFF1B8A4E))), barrierDismissible: false);
     try {
-      final res = await http.get(Uri.parse('${AppConfig.testExam}$examId/'));
+      final res = await AppHttpClient.get(
+        Uri.parse('${AppConfig.testExam}$examId/'),
+        ttl: const Duration(minutes: 5),
+      );
       if (res.statusCode == 200) {
         final Map<String, dynamic> data = jsonDecode(res.body);
         final exam = Exam(

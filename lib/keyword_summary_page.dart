@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'keyword_summary_controller.dart';
 import 'summary_card_model.dart';
@@ -1828,9 +1828,11 @@ class _StudyNoteSheetWidgetState extends State<_StudyNoteSheetWidget> {
     }
 
     try {
-      final res = await http.get(
+      final res = await AppHttpClient.get(
         Uri.parse("${AppConfig.keywordSearchSummary}?keyword=${Uri.encodeComponent(widget.keyword)}"),
-      ).timeout(const Duration(seconds: 8));
+        ttl: const Duration(minutes: 15),
+        timeout: const Duration(seconds: 8),
+      );
 
       if (res.statusCode == 200) {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));

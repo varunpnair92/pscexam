@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'auth_controller.dart';
 import 'exam_battle_model.dart';
@@ -46,7 +46,7 @@ class ExamBattleController extends GetxController {
       final userId = auth.userId;
       final uri = Uri.parse("${AppConfig.battleExams}?userid=$userId");
 
-      final res = await http.get(uri).timeout(const Duration(seconds: 15));
+      final res = await AppHttpClient.get(uri, timeout: const Duration(seconds: 15));
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
         if (data is Map && data['status'] == 'success') {

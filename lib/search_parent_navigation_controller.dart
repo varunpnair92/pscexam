@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'parent_navigation_model.dart';
 import 'study_controller.dart';
@@ -83,7 +83,10 @@ class SearchParentNavigationController extends GetxController {
 
       final encodedKeyword = Uri.encodeComponent(trimmed);
       final url = "${AppConfig.baseUrl}parent-keyword-with-child-description/?keyword=$encodedKeyword";
-      final res = await http.get(Uri.parse(url));
+      final res = await AppHttpClient.get(
+        Uri.parse(url),
+        ttl: const Duration(minutes: 15),
+      );
 
       if (res.statusCode == 200) {
         dynamic data;

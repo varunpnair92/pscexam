@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'home_controller.dart';
 import 'test_controller.dart';
@@ -104,10 +104,10 @@ class StudySearchController extends GetxController {
       } catch (_) {}
     }
 
-    final res = await http.post(
+    final res = await AppHttpClient.postJson(
       Uri.parse(AppConfig.keywordQuestions),
-      headers: {"Content-Type": "application/json"},
-      body: jsonEncode({"keywords": keywords}),
+      body: {"keywords": keywords},
+      cacheTtl: const Duration(minutes: 15),
     );
 
     if (res.statusCode == 200) {
@@ -140,7 +140,11 @@ class StudySearchController extends GetxController {
       try {
         final sumUri = Uri.parse(AppConfig.keywordSearchSummary)
             .replace(queryParameters: {'keyword': cleanKw});
-        final sumRes = await http.get(sumUri).timeout(const Duration(seconds: 8));
+        final sumRes = await AppHttpClient.get(
+          sumUri,
+          ttl: const Duration(minutes: 15),
+          timeout: const Duration(seconds: 8),
+        );
         if (sumRes.statusCode == 200) {
           final sumData = jsonDecode(utf8.decode(sumRes.bodyBytes));
           if (sumData is Map) {
@@ -169,8 +173,9 @@ class StudySearchController extends GetxController {
       } catch (_) {}
 
       if (description.value.isEmpty) {
-        final res = await http.get(
+        final res = await AppHttpClient.get(
           Uri.parse("${AppConfig.keywordDesc}${Uri.encodeComponent(cleanKw)}/"),
+          ttl: const Duration(minutes: 15),
         );
         if (res.statusCode == 200) {
           final data = jsonDecode(utf8.decode(res.bodyBytes));

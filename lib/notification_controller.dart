@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'notification_model.dart';
 
@@ -20,7 +20,10 @@ class NotificationController extends GetxController {
   Future<void> fetchNotifications() async {
     try {
       isLoading.value = true;
-      final response = await http.get(Uri.parse(AppConfig.activeNotifications));
+      final response = await AppHttpClient.get(
+        Uri.parse(AppConfig.activeNotifications),
+        ttl: const Duration(minutes: 5),
+      );
 
       if (response.statusCode == 200) {
         List<dynamic> data = json.decode(response.body);

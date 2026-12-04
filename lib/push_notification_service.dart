@@ -3,7 +3,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'app_config.dart';
 import 'auth_controller.dart';
@@ -322,14 +322,13 @@ class PushNotificationService {
 
       final userId = authCtrl.userId.value;
 
-      await http.post(
+      await AppHttpClient.postJson(
         Uri.parse(AppConfig.saveFcmToken),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
+        body: {
           'userid': userId,
           'fcm_token': fcmToken,
           'device_type': 'android',
-        }),
+        },
       );
     } catch (_) {
       // Quietly ignore network failures in background

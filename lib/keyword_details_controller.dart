@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 
 class KeywordDetailsController extends GetxController {
@@ -58,7 +58,10 @@ class KeywordDetailsController extends GetxController {
         url = "$baseUrl?keyword=${Uri.encodeComponent(keyword)}";
       }
 
-      final res = await http.get(Uri.parse(url));
+      final res = await AppHttpClient.get(
+        Uri.parse(url),
+        ttl: const Duration(minutes: 15),
+      );
 
       if (res.statusCode == 200) {
         final List<dynamic> data = jsonDecode(utf8.decode(res.bodyBytes));
@@ -68,7 +71,10 @@ class KeywordDetailsController extends GetxController {
           
           // If keyword-full-details has no characteristics, fetch from qbkeywordcharacteristic API!
           if (chars.isEmpty) {
-            final charRes = await http.get(Uri.parse("${AppConfig.characteristicByKeyword}$keyword"));
+            final charRes = await AppHttpClient.get(
+              Uri.parse("${AppConfig.characteristicByKeyword}$keyword"),
+              ttl: const Duration(minutes: 15),
+            );
             if (charRes.statusCode == 200) {
               final Map<String, dynamic> charData = jsonDecode(utf8.decode(charRes.bodyBytes));
               List fallbackChars = [];
@@ -100,7 +106,10 @@ class KeywordDetailsController extends GetxController {
 
   Future<void> _fetchCharacteristicFallback(String keyword) async {
     try {
-      final charRes = await http.get(Uri.parse("${AppConfig.characteristicByKeyword}$keyword"));
+      final charRes = await AppHttpClient.get(
+        Uri.parse("${AppConfig.characteristicByKeyword}$keyword"),
+        ttl: const Duration(minutes: 15),
+      );
       if (charRes.statusCode == 200) {
         final Map<String, dynamic> charData = jsonDecode(utf8.decode(charRes.bodyBytes));
         List fallbackChars = [];

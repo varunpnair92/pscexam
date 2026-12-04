@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'auth_controller.dart';
 import 'home_controller.dart';
@@ -43,7 +43,11 @@ class StoryMenuController extends GetxController {
   Future<void> fetchTree({bool force = false}) async {
     isLoading.value = true;
     try {
-      final res = await http.get(Uri.parse(AppConfig.nodeall));
+      final res = await AppHttpClient.get(
+        Uri.parse(AppConfig.nodeall),
+        ttl: const Duration(minutes: 15),
+        forceRefresh: force,
+      );
       if (res.statusCode == 200) {
         final List<dynamic> data = jsonDecode(res.body);
 

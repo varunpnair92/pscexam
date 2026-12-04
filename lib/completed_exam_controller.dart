@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'package:psc_exam/auth_controller.dart';
 import 'package:psc_exam/completed_exam_model.dart';
 import 'app_config.dart';
@@ -17,7 +17,7 @@ class ResultController extends GetxController {
       isLoading.value = true;
       errorMsg.value = "";
 
-      final res = await http.get(
+      final res = await AppHttpClient.get(
         Uri.parse(
           "${AppConfig.baseUrl}user-latest-attempts/?userid=$userId",
         ),

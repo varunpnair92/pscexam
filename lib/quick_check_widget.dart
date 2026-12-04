@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_config.dart';
 import 'auth_controller.dart';
@@ -177,7 +177,7 @@ class _QuickCheckSectionWidgetState extends State<QuickCheckSectionWidget> {
         if (userId > 0) 'userid': userId.toString(),
       };
       final uri = Uri.parse(AppConfig.quickCheckExam).replace(queryParameters: qp);
-      final res = await http.get(uri).timeout(const Duration(seconds: 10));
+      final res = await AppHttpClient.get(uri, timeout: const Duration(seconds: 10));
 
       if (res.statusCode == 200) {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));
@@ -206,9 +206,11 @@ class _QuickCheckSectionWidgetState extends State<QuickCheckSectionWidget> {
 
       // Fallback directly to /api/testexam/<examId>/ (exact examSplash endpoint) if examId is positive
       if (resolvedId > 0) {
-        final fallbackRes = await http
-            .get(Uri.parse('${AppConfig.testExam}$resolvedId/'))
-            .timeout(const Duration(seconds: 10));
+        final fallbackRes = await AppHttpClient.get(
+          Uri.parse('${AppConfig.testExam}$resolvedId/'),
+          ttl: const Duration(minutes: 5),
+          timeout: const Duration(seconds: 10),
+        );
         if (fallbackRes.statusCode == 200) {
           final decoded = jsonDecode(utf8.decode(fallbackRes.bodyBytes));
           if (decoded is Map<String, dynamic> && decoded['questions'] is List) {
@@ -302,15 +304,14 @@ class _QuickCheckSectionWidgetState extends State<QuickCheckSectionWidget> {
     _saveLocalAnswer(_examId, q.id, selectedOpt);
 
     try {
-      final res = await http.post(
+      final res = await AppHttpClient.postJson(
         Uri.parse(AppConfig.quickCheckVote),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
+        body: {
           'userid': auth.userId.value,
           'exam_id': _examId,
           'question_id': q.id,
           'selected_option': selectedOpt,
-        }),
+        },
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));

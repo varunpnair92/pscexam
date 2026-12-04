@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'news_model.dart';
 
 class NewsController extends GetxController {
@@ -12,7 +12,10 @@ class NewsController extends GetxController {
 
     isLoading.value = true;
     try {
-      final response = await http.get(Uri.parse(url));
+      final response = await AppHttpClient.get(
+        Uri.parse(url),
+        ttl: const Duration(minutes: 5),
+      );
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
         newsList.value = data.map((json) => NewsItem.fromJson(json)).toList();

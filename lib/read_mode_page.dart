@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'math_formula.dart';
 import 'smart_explanation_card.dart';
@@ -182,7 +182,11 @@ class _ReadModePageState extends State<ReadModePage> {
       final Uri uri = _kid != null
           ? Uri.parse(AppConfig.keywordSearchSummary).replace(queryParameters: {'kid': _kid.toString()})
           : Uri.parse(AppConfig.keywordSearchSummary).replace(queryParameters: {'keyword': _keyword});
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await AppHttpClient.get(
+        uri,
+        ttl: const Duration(minutes: 15),
+        timeout: const Duration(seconds: 8),
+      );
       if (res.statusCode == 200) {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));
         if (decoded is Map) {
@@ -214,9 +218,11 @@ class _ReadModePageState extends State<ReadModePage> {
       }
 
       if (_pages.isEmpty && _keyword.isNotEmpty) {
-        final descRes = await http
-            .get(Uri.parse('${AppConfig.keywordDesc}${Uri.encodeComponent(_keyword)}/'))
-            .timeout(const Duration(seconds: 6));
+        final descRes = await AppHttpClient.get(
+          Uri.parse('${AppConfig.keywordDesc}${Uri.encodeComponent(_keyword)}/'),
+          ttl: const Duration(minutes: 15),
+          timeout: const Duration(seconds: 6),
+        );
         if (descRes.statusCode == 200) {
           final d = jsonDecode(utf8.decode(descRes.bodyBytes));
           String extraDesc = '';

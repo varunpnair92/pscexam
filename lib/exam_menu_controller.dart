@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'auth_controller.dart';
 import 'exam_model.dart';
@@ -213,7 +213,10 @@ class ExamMenuController extends GetxController {
   Future<void> _fetchAndNavigateSplash(int examId, dynamic item, String fallbackTitle) async {
     Get.dialog(const Center(child: CircularProgressIndicator(color: Color(0xFF1B8A4E))), barrierDismissible: false);
     try {
-      final res = await http.get(Uri.parse('${AppConfig.testExam}$examId/'));
+      final res = await AppHttpClient.get(
+        Uri.parse('${AppConfig.testExam}$examId/'),
+        ttl: const Duration(minutes: 5),
+      );
       if (res.statusCode == 200) {
         final Map<String, dynamic> data = jsonDecode(res.body);
         final exam = Exam(

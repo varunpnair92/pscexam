@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'package:psc_exam/auth_controller.dart';
 import 'package:psc_exam/completed_exam_controller.dart';
 import 'package:psc_exam/app_config.dart';
@@ -26,7 +26,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _fetchCourses() async {
     try {
-      final res = await http.get(Uri.parse(AppConfig.courses));
+      final res = await AppHttpClient.get(
+        Uri.parse(AppConfig.courses),
+        ttl: const Duration(minutes: 15),
+      );
       if (res.statusCode == 200) {
         setState(() {
           _allCourses = jsonDecode(res.body);

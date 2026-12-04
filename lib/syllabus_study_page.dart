@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_config.dart';
 import 'app_theme.dart';
@@ -484,7 +484,11 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
 
     try {
       final uri = Uri.parse(AppConfig.syllabusStudy).replace(queryParameters: qp);
-      final res = await http.get(uri).timeout(const Duration(seconds: 12));
+      final res = await AppHttpClient.get(
+        uri,
+        timeout: const Duration(seconds: 12),
+        forceRefresh: forceRefresh,
+      );
 
       if (res.statusCode == 200) {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));
@@ -2577,7 +2581,10 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
           if (widget.rootId > 0) 'root_kid': widget.rootId.toString(),
         },
       );
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await AppHttpClient.get(
+        uri,
+        timeout: const Duration(seconds: 8),
+      );
       if (res.statusCode == 200) {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));
         if (decoded is Map<String, dynamic>) {
@@ -2617,7 +2624,11 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
           if (widget.rootId > 0) 'root_kid': widget.rootId.toString(),
         },
       );
-      final res = await http.get(uri).timeout(const Duration(seconds: 12));
+      final res = await AppHttpClient.get(
+        uri,
+        timeout: const Duration(seconds: 12),
+        forceRefresh: forceRefresh,
+      );
 
       if (res.statusCode == 200) {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));

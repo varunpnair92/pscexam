@@ -1,5 +1,5 @@
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'package:psc_exam/app_config.dart';
 import 'dart:convert';
 
@@ -34,7 +34,10 @@ class ExamController extends GetxController {
             ? '${AppConfig.baseUrl}$endpoint'
             : '${AppConfig.baseUrl}/$endpoint');
 
-    final res = await http.get(Uri.parse(url));
+    final res = await AppHttpClient.get(
+      Uri.parse(url),
+      ttl: const Duration(minutes: 5),
+    );
 
     if (res.statusCode == 200) {
       List data = jsonDecode(utf8.decode(res.bodyBytes));

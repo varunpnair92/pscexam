@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:psc_exam/auth_controller.dart';
 import 'question_model.dart';
@@ -70,7 +70,10 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
     if (title != null) examTitle.value = title;
 
     try {
-      final res = await http.get(Uri.parse("${AppConfig.testExam}$examId/"));
+      final res = await AppHttpClient.get(
+        Uri.parse("${AppConfig.testExam}$examId/"),
+        ttl: const Duration(minutes: 5),
+      );
 
       if (res.statusCode == 200) {
         final Map<String, dynamic> data = json.decode(res.body);
@@ -137,7 +140,10 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
     if (title != null) examTitle.value = title;
 
     try {
-      final res = await http.get(Uri.parse("${AppConfig.testExam}$examId/"));
+      final res = await AppHttpClient.get(
+        Uri.parse("${AppConfig.testExam}$examId/"),
+        ttl: const Duration(minutes: 5),
+      );
 
       if (res.statusCode == 200) {
         final Map<String, dynamic> data = json.decode(res.body);
@@ -329,16 +335,15 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
 
     // 🔥 Send to server only for real exam
     if (!isLocalExam) {
-      final response = await http.post(
+      final response = await AppHttpClient.postJson(
         Uri.parse("${AppConfig.baseUrl}jsoninsertapi"),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode({
+        body: {
           "userid": userId,
           "examids": examId,
           "qresponse": snap,
           "mark": correct,
           "time_taken": timeData,
-        }),
+        },
       );
 
       if (response.statusCode != 200) {
@@ -471,14 +476,13 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
   // ================= FETCH RESULT =================
 
  Future<void> fetchResult() async {
-  final response = await http.post(
+  final response = await AppHttpClient.postJson(
     Uri.parse("${AppConfig.baseUrl}getresultapi"),
-    headers: {"Content-Type": "application/json"},
-    body: jsonEncode({
+    body: {
       "userid": userId,
       "examids": examId,
       "attempt": attempt   // 🔥 ADD THIS
-    }),
+    },
   );
 
   if (response.statusCode == 200) {

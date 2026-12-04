@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'auth_controller.dart';
 import 'app_config.dart';
 
@@ -32,7 +32,12 @@ class TreeService extends GetxService {
       final userId = auth.userId.value;
       final url = "${AppConfig.nodeall}?userid=$userId";
       
-      final res = await http.get(Uri.parse(url));
+      final res = await AppHttpClient.get(
+        Uri.parse(url),
+        ttl: const Duration(minutes: 15),
+        timeout: const Duration(seconds: 15),
+        forceRefresh: force,
+      );
       if (res.statusCode == 200) {
         fullTree.value = jsonDecode(res.body);
       }

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'master_keyword_model.dart';
 import 'study_controller.dart';
@@ -83,7 +83,10 @@ class MasterKeywordNavigationController extends GetxController {
   Future<void> fetchRoots() async {
     isLoading.value = true;
     try {
-      final res = await http.get(Uri.parse(AppConfig.masterKeyword));
+      final res = await AppHttpClient.get(
+        Uri.parse(AppConfig.masterKeyword),
+        ttl: const Duration(minutes: 15),
+      );
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
         if (data['roots'] != null) {
@@ -125,7 +128,10 @@ class MasterKeywordNavigationController extends GetxController {
       }
 
       final encoded = Uri.encodeComponent(trimmed);
-      final res = await http.get(Uri.parse("${AppConfig.masterKeyword}?search=$encoded"));
+      final res = await AppHttpClient.get(
+        Uri.parse("${AppConfig.masterKeyword}?search=$encoded"),
+        ttl: const Duration(minutes: 15),
+      );
 
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
@@ -226,7 +232,10 @@ class MasterKeywordNavigationController extends GetxController {
   Future<void> drillDownById(int id, String keyword) async {
     isLoading.value = true;
     try {
-      final res = await http.get(Uri.parse("${AppConfig.masterKeyword}?id=$id"));
+      final res = await AppHttpClient.get(
+        Uri.parse("${AppConfig.masterKeyword}?id=$id"),
+        ttl: const Duration(minutes: 15),
+      );
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
 

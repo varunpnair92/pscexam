@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'auth_controller.dart';
 
@@ -39,8 +39,14 @@ class _RegistrationPageState extends State<RegistrationPage> {
 
   Future<void> _fetchMasterData() async {
     try {
-      final qRes = await http.get(Uri.parse(AppConfig.qualifications));
-      final cRes = await http.get(Uri.parse(AppConfig.courses));
+      final qRes = await AppHttpClient.get(
+        Uri.parse(AppConfig.qualifications),
+        ttl: const Duration(minutes: 15),
+      );
+      final cRes = await AppHttpClient.get(
+        Uri.parse(AppConfig.courses),
+        ttl: const Duration(minutes: 15),
+      );
 
       if (qRes.statusCode == 200 && cRes.statusCode == 200) {
         setState(() {
@@ -76,10 +82,9 @@ class _RegistrationPageState extends State<RegistrationPage> {
     };
 
     try {
-      final response = await http.post(
+      final response = await AppHttpClient.postJson(
         Uri.parse("${AppConfig.getUserDetails}$_email/"),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode(payload),
+        body: payload,
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {

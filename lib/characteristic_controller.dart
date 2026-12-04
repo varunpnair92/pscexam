@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'characteristic_model.dart';
 import 'auth_controller.dart';
@@ -37,7 +37,10 @@ class CharacteristicController extends GetxController {
     characteristicMap.clear();
 
     try {
-      final response = await http.get(Uri.parse(AppConfig.characteristicByKeyword + keyword));
+      final response = await AppHttpClient.get(
+        Uri.parse(AppConfig.characteristicByKeyword + keyword),
+        ttl: const Duration(minutes: 15),
+      );
 
       if (response.statusCode == 200) {
         final Map<String, dynamic> data = jsonDecode(response.body);

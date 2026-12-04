@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'package:get/get.dart';
 import 'app_config.dart';
 import 'summary_card_model.dart';
@@ -41,7 +41,10 @@ class KeywordSummaryCapsuleController extends GetxController {
     try {
       isLoading(true);
       errorMsg("");
-      final res = await http.get(Uri.parse(AppConfig.keywordSummaryKnowledgeCapsule));
+      final res = await AppHttpClient.get(
+        Uri.parse(AppConfig.keywordSummaryKnowledgeCapsule),
+        ttl: const Duration(minutes: 15),
+      );
       if (res.statusCode == 200) {
         final List data = json.decode(utf8.decode(res.bodyBytes));
         capsules.value = data.map((e) => KeywordSummaryCapsule.fromJson(e)).toList();

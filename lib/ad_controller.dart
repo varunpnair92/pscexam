@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'ad_model.dart';
 import 'auth_controller.dart';
@@ -32,7 +32,7 @@ class AdController extends GetxController {
         url += "?userid=${auth.userId.value}";
       }
       
-      final res = await http.get(Uri.parse(url));
+      final res = await AppHttpClient.get(Uri.parse(url));
       if (res.statusCode == 200) {
         final List data = jsonDecode(res.body);
         ads.value = data

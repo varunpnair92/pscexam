@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'summary_card_model.dart';
 
@@ -78,10 +78,12 @@ class KeywordSummaryController extends GetxController {
         url = "${AppConfig.keywordSearchSummary}?keyword=${Uri.encodeComponent(trimmed)}";
       }
 
-      final res = await http.get(
+      final res = await AppHttpClient.get(
         Uri.parse(url),
         headers: {"Content-Type": "application/json"},
-      ).timeout(const Duration(seconds: 12));
+        ttl: const Duration(minutes: 15),
+        timeout: const Duration(seconds: 12),
+      );
 
       if (res.statusCode == 200) {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));

@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'math_formula.dart';
 import 'smart_explanation_card.dart';
@@ -1637,7 +1637,10 @@ class _StudyModePageState extends State<StudyModePage> {
           : Uri.parse(AppConfig.keywordSearchSummary)
               .replace(queryParameters: {'keyword': _keyword});
 
-      final res = await http.get(summaryUri);
+      final res = await AppHttpClient.get(
+        summaryUri,
+        ttl: const Duration(minutes: 15),
+      );
       if (res.statusCode == 200) {
         final decoded = jsonDecode(res.body);
         if (decoded is Map<String, dynamic>) {
@@ -1667,8 +1670,9 @@ class _StudyModePageState extends State<StudyModePage> {
 
       // Fallback to kbkeyword/ endpoint if description is still missing
       if (_description.isEmpty && _keyword.isNotEmpty) {
-        final descRes = await http.get(
+        final descRes = await AppHttpClient.get(
           Uri.parse('${AppConfig.keywordDesc}${Uri.encodeComponent(_keyword)}/'),
+          ttl: const Duration(minutes: 15),
         );
         if (descRes.statusCode == 200) {
           final d = jsonDecode(descRes.body);

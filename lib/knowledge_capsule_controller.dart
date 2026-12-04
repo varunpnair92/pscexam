@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 
 class KnowledgeCapsuleController extends GetxController {
@@ -26,7 +26,10 @@ class KnowledgeCapsuleController extends GetxController {
   Future<void> fetchCapsuleFromApi() async {
     try {
       isLoading.value = true;
-      final res = await http.get(Uri.parse(AppConfig.activeKnowledgeScroll));
+      final res = await AppHttpClient.get(
+        Uri.parse(AppConfig.activeKnowledgeScroll),
+        ttl: const Duration(minutes: 5),
+      );
       
       if (res.statusCode == 200) {
         final List data = jsonDecode(utf8.decode(res.bodyBytes));

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'auth_controller.dart';
 
@@ -72,7 +72,10 @@ class StoryController extends GetxController {
     }
 
     try {
-      final res = await http.get(Uri.parse(fetchUrl));
+      final res = await AppHttpClient.get(
+        Uri.parse(fetchUrl),
+        ttl: const Duration(minutes: 15),
+      );
       
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'dart:convert';
 import 'package:psc_exam/app_config.dart';
 import 'package:psc_exam/exam_model.dart';
@@ -36,8 +36,9 @@ class ExamStoryController extends GetxController {
     exams.clear();
 
     try {
-      final res = await http.get(
+      final res = await AppHttpClient.get(
         Uri.parse(AppConfig.baseUrl + endpoint),
+        ttl: const Duration(minutes: 5),
       );
 
       if (res.statusCode == 200) {
