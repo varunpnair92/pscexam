@@ -422,15 +422,82 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     }
   }
 
+  static final RegExp _examPaperWrapperRe = RegExp(
+    r'^\d{4}\s+.*\(\d+/\d{4}',
+    caseSensitive: false,
+  );
+  static const Set<String> _explicitExamBranchNames = {
+    'മോഡൽ പരീക്ഷ',
+    'model exam',
+    'mock test',
+    'live exam',
+    'booster exam',
+    'exam',
+    'exams',
+  };
+
+  bool _isExplicitExamNode(String name, String rootName) {
+    final lower = name.trim().toLowerCase();
+    final rootLower = rootName.trim().toLowerCase();
+    if (lower.isEmpty || lower == rootLower) return false;
+    final compact = lower.replaceAll(RegExp(r'\s+'), '');
+    final rootCompact = rootLower.replaceAll(RegExp(r'\s+'), '');
+    if (_explicitExamBranchNames.contains(lower)) return true;
+    if (rootCompact.isNotEmpty &&
+        RegExp('^${RegExp.escape(rootCompact)}[-_]?20\\d{2}\$').hasMatch(compact)) {
+      return true;
+    }
+    return false;
+  }
+
+  List<Map<String, dynamic>> _sanitizeSyllabusChapters(
+    List<Map<String, dynamic>> nodes,
+    String rootName,
+  ) {
+    final List<Map<String, dynamic>> out = [];
+    for (final raw in nodes) {
+      final node = Map<String, dynamic>.from(raw);
+      final name = (node['keyword'] ?? '').toString().trim();
+      if (_isExplicitExamNode(name, rootName)) continue;
+
+      final rawChildren = (node['children'] is List)
+          ? (node['children'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : <Map<String, dynamic>>[];
+      final cleanChildren = _sanitizeSyllabusChapters(rawChildren, rootName);
+
+      if (_examPaperWrapperRe.hasMatch(name)) {
+        // Unwrap exam-paper container (e.g. '2014 Ernakulam (01/2014-M)'),
+        // promoting only real syllabus subtrees (with notes or nested topics).
+        for (final ch in cleanChildren) {
+          final chKids = _childrenOf(ch);
+          final chHasNote = ch['has_note'] == true ||
+              (ch['point'] ?? '').toString().trim().isNotEmpty;
+          if (chKids.isNotEmpty || chHasNote) {
+            out.add(ch);
+          }
+        }
+        continue;
+      }
+
+      node['children'] = cleanChildren;
+      out.add(node);
+    }
+    return out;
+  }
+
   void _applyBookPayload(Map<String, dynamic> decoded) {
     final rootMap = (decoded['root'] is Map)
         ? Map<String, dynamic>.from(decoded['root'])
         : <String, dynamic>{};
+    final rootName = (rootMap['keyword'] ?? _requestedKeyword).toString();
     final rawList = (decoded['chapters'] is List) ? (decoded['chapters'] as List) : const [];
-    final parsedChapters = rawList
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
+    final parsedChapters = _sanitizeSyllabusChapters(
+      rawList.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList(),
+      rootName,
+    );
 
     setState(() {
       _root = rootMap;
