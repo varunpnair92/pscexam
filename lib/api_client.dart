@@ -28,8 +28,27 @@ class AppHttpClient {
   static const int _maxEntries = 150;
   static const int _maxDiskEntries = 35;
   static const int _maxDiskEntryChars = 350000;
-  static const String _diskIndexKey = 'http_cache_v1_keys';
-  static const String _diskPrefix = 'http_cache_v1_';
+  static const String _diskIndexKey = 'http_cache_v2_keys';
+  static const String _diskPrefix = 'http_cache_v2_';
+  static const List<String> _diskPersistPaths = <String>[
+    'syllabus-study',
+    'keyword-search-summary',
+    'keywordtimeline',
+    'keyword-full-details',
+    'masterkeyword',
+    'parent-keyword-points',
+    'master-keyword-points',
+    'kbkeyword',
+    'qbkeyword',
+  ];
+
+  static bool _shouldPersistToDisk(Uri uri) {
+    final path = uri.path.toLowerCase();
+    for (final seg in _diskPersistPaths) {
+      if (path.contains(seg)) return true;
+    }
+    return false;
+  }
 
   static final http.Client client = http.Client();
   static final LinkedHashMap<String, _CachedResponseEntry> _cache =
@@ -148,12 +167,12 @@ class AppHttpClient {
     } catch (_) {}
   }
 
-  static http.Response? _getCached(String key) {
+  static http.Response? _getCached(String key, {bool allowDisk = true}) {
     final entry = _cache[key];
-    if (entry == null) return _getDiskCached(key);
+    if (entry == null) return allowDisk ? _getDiskCached(key) : null;
     if (entry.isExpired) {
       _cache.remove(key);
-      return null;
+      return allowDisk ? _getDiskCached(key) : null;
     }
     // Refresh LRU position.
     _cache.remove(key);
@@ -161,14 +180,21 @@ class AppHttpClient {
     return entry.response;
   }
 
-  static void _putCached(String key, http.Response resp, Duration ttl) {
+  static void _putCached(
+    String key,
+    http.Response resp,
+    Duration ttl, {
+    bool persistToDisk = false,
+  }) {
     if (resp.statusCode != 200 || ttl <= Duration.zero) return;
     _cache.remove(key);
     while (_cache.length >= _maxEntries) {
       _cache.remove(_cache.keys.first);
     }
     _cache[key] = _CachedResponseEntry(resp, DateTime.now().add(ttl));
-    _putDiskCached(key, resp, ttl);
+    if (persistToDisk) {
+      _putDiskCached(key, resp, ttl);
+    }
   }
 
   /// Executes a GET request over the shared keep-alive [client].
@@ -182,9 +208,13 @@ class AppHttpClient {
     bool forceRefresh = false,
   }) {
     final key = _buildKey('GET', uri, null, headers);
+    final persist = _shouldPersistToDisk(uri);
     final useCache = ttl != null && ttl > Duration.zero && !forceRefresh;
+    if (forceRefresh && persist) {
+      _prefs?.remove(_diskStorageKey(key));
+    }
     if (useCache) {
-      final cached = _getCached(key);
+      final cached = _getCached(key, allowDisk: persist);
       if (cached != null) return Future<http.Response>.value(cached);
     }
 
@@ -197,7 +227,7 @@ class AppHttpClient {
       try {
         final resp = await client.get(uri, headers: headers).timeout(timeout);
         if (ttl != null && ttl > Duration.zero) {
-          _putCached(key, resp, ttl);
+          _putCached(key, resp, ttl, persistToDisk: persist);
         }
         return resp;
       } finally {
@@ -226,12 +256,17 @@ class AppHttpClient {
     };
     final encodedBody = body is String ? body : jsonEncode(body);
     final shouldCache = cacheTtl != null && cacheTtl > Duration.zero;
+    final persist = _shouldPersistToDisk(uri);
     final key = shouldCache
         ? _buildKey('POST', uri, encodedBody, mergedHeaders)
         : null;
 
+    if (shouldCache && forceRefresh && key != null && persist) {
+      _prefs?.remove(_diskStorageKey(key));
+    }
+
     if (shouldCache && !forceRefresh && key != null) {
-      final cached = _getCached(key);
+      final cached = _getCached(key, allowDisk: persist);
       if (cached != null) return Future<http.Response>.value(cached);
       final pending = _inFlight[key];
       if (pending != null) return pending;
@@ -243,7 +278,7 @@ class AppHttpClient {
             .post(uri, headers: mergedHeaders, body: encodedBody)
             .timeout(timeout);
         if (shouldCache && key != null) {
-          _putCached(key, resp, cacheTtl);
+          _putCached(key, resp, cacheTtl, persistToDisk: persist);
         }
         return resp;
       } finally {
