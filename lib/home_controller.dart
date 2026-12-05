@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'api_client.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:psc_exam/auth_controller.dart';
 import 'app_config.dart';
 import 'study_controller.dart';
@@ -372,7 +371,7 @@ class HomeController extends GetxController {
   // Removed fetchLiveExams since node handles it dynamically!
 
   Future<void> loadLocalStats() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppHttpClient.getPrefs();
     final keys = prefs.getKeys();
     int count = 0;
     for (final k in keys) {

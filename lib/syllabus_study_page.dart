@@ -23,7 +23,7 @@ class _SyllabusProgressStore {
 
   static Future<Set<int>> getCompleted(int rootId) async {
     if (rootId <= 0) return <int>{};
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppHttpClient.getPrefs();
     final list = prefs.getStringList(_doneKey(rootId)) ?? const [];
     return list.map((e) => int.tryParse(e) ?? 0).where((e) => e > 0).toSet();
   }
@@ -36,7 +36,7 @@ class _SyllabusProgressStore {
       current.add(topicId);
     }
     if (rootId > 0) {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await AppHttpClient.getPrefs();
       await prefs.setStringList(
         _doneKey(rootId),
         current.map((e) => e.toString()).toList(),
@@ -47,7 +47,7 @@ class _SyllabusProgressStore {
 
   static Future<Set<int>> getBookmarks(int rootId) async {
     if (rootId <= 0) return <int>{};
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppHttpClient.getPrefs();
     final list = prefs.getStringList(_bmKey(rootId)) ?? const [];
     return list.map((e) => int.tryParse(e) ?? 0).where((e) => e > 0).toSet();
   }
@@ -60,7 +60,7 @@ class _SyllabusProgressStore {
       current.add(topicId);
     }
     if (rootId > 0) {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await AppHttpClient.getPrefs();
       await prefs.setStringList(
         _bmKey(rootId),
         current.map((e) => e.toString()).toList(),
@@ -71,7 +71,7 @@ class _SyllabusProgressStore {
 
   static Future<Map<String, dynamic>?> getLastOpened(int rootId) async {
     if (rootId <= 0) return null;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppHttpClient.getPrefs();
     final raw = prefs.getString(_lastKey(rootId));
     if (raw == null || raw.isEmpty) return null;
     try {
@@ -554,12 +554,13 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
       final uri = Uri.parse(AppConfig.syllabusStudy).replace(queryParameters: qp);
       final res = await AppHttpClient.get(
         uri,
+        ttl: const Duration(minutes: 15),
         timeout: const Duration(seconds: 12),
         forceRefresh: forceRefresh,
       );
 
       if (res.statusCode == 200) {
-        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+        final decoded = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
         if (decoded is Map<String, dynamic>) {
           _SyllabusResponseMemoryCache.putBook(cacheKey, decoded);
           if (mounted) {
@@ -2652,10 +2653,11 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
       );
       final res = await AppHttpClient.get(
         uri,
+        ttl: const Duration(minutes: 15),
         timeout: const Duration(seconds: 8),
       );
       if (res.statusCode == 200) {
-        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+        final decoded = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
         if (decoded is Map<String, dynamic>) {
           _SyllabusResponseMemoryCache.putTopic(widget.rootId, nextId, decoded);
         }
@@ -2696,12 +2698,13 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
       );
       final res = await AppHttpClient.get(
         uri,
+        ttl: const Duration(minutes: 15),
         timeout: const Duration(seconds: 12),
         forceRefresh: forceRefresh,
       );
 
       if (res.statusCode == 200) {
-        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+        final decoded = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
         if (decoded is Map<String, dynamic>) {
           _SyllabusResponseMemoryCache.putTopic(widget.rootId, _currentTopicId, decoded);
           if (mounted) {

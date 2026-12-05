@@ -1,7 +1,14 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+dynamic _decodeUtf8JsonIsolate(Uint8List bytes) {
+  return jsonDecode(utf8.decode(bytes));
+}
 
 class _CachedResponseEntry {
   final http.Response response;
@@ -12,17 +19,65 @@ class _CachedResponseEntry {
   bool get isExpired => DateTime.now().isAfter(expiresAt);
 }
 
-/// Shared persistent HTTP client with bounded TTL caching and in-flight
-/// request deduplication for read-only endpoints across the app.
+/// Shared persistent HTTP client with bounded TTL caching (memory + lightweight
+/// persistent cache across restarts), isolate JSON parsing for large payloads,
+/// and in-flight request deduplication for read-only endpoints across the app.
 class AppHttpClient {
   AppHttpClient._();
 
   static const int _maxEntries = 150;
+  static const int _maxDiskEntries = 35;
+  static const int _maxDiskEntryChars = 350000;
+  static const String _diskIndexKey = 'http_cache_v1_keys';
+  static const String _diskPrefix = 'http_cache_v1_';
+
   static final http.Client client = http.Client();
   static final LinkedHashMap<String, _CachedResponseEntry> _cache =
       LinkedHashMap<String, _CachedResponseEntry>();
   static final Map<String, Future<http.Response>> _inFlight =
       <String, Future<http.Response>>{};
+
+  static SharedPreferences? _prefs;
+  static Future<SharedPreferences>? _prefsLoading;
+
+  static Future<SharedPreferences> getPrefs() async {
+    final existing = _prefs;
+    if (existing != null) return existing;
+    _prefsLoading ??= SharedPreferences.getInstance().then((p) {
+      _prefs = p;
+      return p;
+    });
+    return _prefsLoading!;
+  }
+
+  static Future<void> init([SharedPreferences? preloaded]) async {
+    if (preloaded != null) {
+      _prefs = preloaded;
+      return;
+    }
+    await getPrefs();
+  }
+
+  /// Decodes UTF-8 JSON bytes on a background isolate when payload exceeds 40 KB
+  /// so scrolling and route transitions stay smooth on large books and exams.
+  static Future<dynamic> decodeJsonAsync(Uint8List bytes) async {
+    if (bytes.lengthInBytes > 40960) {
+      return compute(_decodeUtf8JsonIsolate, bytes);
+    }
+    return jsonDecode(utf8.decode(bytes));
+  }
+
+  static String _diskStorageKey(String rawKey) {
+    // Stable FNV-1a 64-bit style hex hash to keep SharedPreferences keys short.
+    int h1 = 0x811c9dc5;
+    int h2 = 0x01000193;
+    for (int i = 0; i < rawKey.length; i++) {
+      final c = rawKey.codeUnitAt(i);
+      h1 = ((h1 ^ c) * 0x01000193) & 0x7fffffff;
+      h2 = ((h2 + (c * (i + 1))) * 0x85ebca6b) & 0x7fffffff;
+    }
+    return '$_diskPrefix${h1.toRadixString(16)}_${h2.toRadixString(16)}';
+  }
 
   static String _buildKey(
     String method,
@@ -38,9 +93,64 @@ class AppHttpClient {
     return '$method|${uri.toString()}|${bodyKey ?? ''}|$hdrKey';
   }
 
+  static http.Response? _getDiskCached(String key) {
+    final prefs = _prefs;
+    if (prefs == null) return null;
+    try {
+      final dKey = _diskStorageKey(key);
+      final raw = prefs.getString(dKey);
+      if (raw == null || raw.isEmpty) return null;
+      final sep = raw.indexOf('|');
+      if (sep <= 0) {
+        prefs.remove(dKey);
+        return null;
+      }
+      final expMs = int.tryParse(raw.substring(0, sep));
+      if (expMs == null || DateTime.now().millisecondsSinceEpoch > expMs) {
+        prefs.remove(dKey);
+        return null;
+      }
+      final body = raw.substring(sep + 1);
+      final resp = http.Response(
+        body,
+        200,
+        headers: const {'content-type': 'application/json; charset=utf-8'},
+      );
+      // Promote into fast memory cache.
+      _cache[key] = _CachedResponseEntry(
+        resp,
+        DateTime.fromMillisecondsSinceEpoch(expMs),
+      );
+      return resp;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static void _putDiskCached(String key, http.Response resp, Duration ttl) {
+    if (resp.statusCode != 200 || ttl < const Duration(minutes: 5)) return;
+    final prefs = _prefs;
+    if (prefs == null) return;
+    try {
+      final bodyStr = utf8.decode(resp.bodyBytes);
+      if (bodyStr.length > _maxDiskEntryChars) return;
+      final expMs = DateTime.now().add(ttl).millisecondsSinceEpoch;
+      final dKey = _diskStorageKey(key);
+      final keys = List<String>.from(prefs.getStringList(_diskIndexKey) ?? const <String>[]);
+      keys.remove(dKey);
+      keys.add(dKey);
+      while (keys.length > _maxDiskEntries) {
+        final evicted = keys.removeAt(0);
+        prefs.remove(evicted);
+      }
+      prefs.setString(dKey, '$expMs|$bodyStr');
+      prefs.setStringList(_diskIndexKey, keys);
+    } catch (_) {}
+  }
+
   static http.Response? _getCached(String key) {
     final entry = _cache[key];
-    if (entry == null) return null;
+    if (entry == null) return _getDiskCached(key);
     if (entry.isExpired) {
       _cache.remove(key);
       return null;
@@ -58,6 +168,7 @@ class AppHttpClient {
       _cache.remove(_cache.keys.first);
     }
     _cache[key] = _CachedResponseEntry(resp, DateTime.now().add(ttl));
+    _putDiskCached(key, resp, ttl);
   }
 
   /// Executes a GET request over the shared keep-alive [client].
@@ -161,6 +272,14 @@ class AppHttpClient {
 
   static void clearCache() {
     _cache.clear();
+    final prefs = _prefs;
+    if (prefs != null) {
+      final keys = prefs.getStringList(_diskIndexKey) ?? const <String>[];
+      for (final k in keys) {
+        prefs.remove(k);
+      }
+      prefs.remove(_diskIndexKey);
+    }
   }
 
   static void invalidateContains(String substring) {

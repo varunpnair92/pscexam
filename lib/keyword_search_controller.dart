@@ -128,70 +128,70 @@ class KeywordSearchController extends GetxController {
     }
 
     isStudyModeLoading.value = true;
-    final List<Map<String, dynamic>> collected = [];
+    final cleanTargets = targets.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    final List<Map<String, dynamic>?> parallelResults = await Future.wait<Map<String, dynamic>?>(
+      cleanTargets.map((cleanKw) async {
+        String desc = '';
+        String summary = '';
+        String point = '';
+        List<String> summaryLines = [];
+        List<dynamic> pointByPoint = [];
 
-    for (final kw in targets) {
-      if (kw.trim().isEmpty) continue;
-      final String cleanKw = kw.trim();
-      String desc = '';
-      String summary = '';
-      String point = '';
-      List<String> summaryLines = [];
-      List<dynamic> pointByPoint = [];
-
-      try {
-        final urlSum = "${AppConfig.keywordSearchSummary}?keyword=${Uri.encodeComponent(cleanKw)}";
-        final resSum = await AppHttpClient.get(
-          Uri.parse(urlSum),
-          ttl: const Duration(minutes: 15),
-          timeout: const Duration(seconds: 8),
-        );
-        if (resSum.statusCode == 200) {
-          final decoded = jsonDecode(utf8.decode(resSum.bodyBytes));
-          if (decoded is Map) {
-            desc = (decoded['description'] ?? '').toString().trim();
-            summary = (decoded['summary'] ?? '').toString().trim();
-            point = (decoded['point'] ?? '').toString().trim();
-            if (decoded['summary_lines'] is List) {
-              summaryLines = List<String>.from(
-                (decoded['summary_lines'] as List).map((e) => e.toString()),
-              );
-            }
-            if (decoded['point_by_point'] is List) {
-              pointByPoint = List<dynamic>.from(decoded['point_by_point'] as List);
-            }
-          }
-        }
-      } catch (_) {}
-
-      if (desc.isEmpty || desc.toLowerCase() == 'null') {
         try {
-          final resDesc = await AppHttpClient.get(
-            Uri.parse('${AppConfig.keywordDesc}${Uri.encodeComponent(cleanKw)}/'),
+          final urlSum = "${AppConfig.keywordSearchSummary}?keyword=${Uri.encodeComponent(cleanKw)}";
+          final resSum = await AppHttpClient.get(
+            Uri.parse(urlSum),
             ttl: const Duration(minutes: 15),
-            timeout: const Duration(seconds: 6),
+            timeout: const Duration(seconds: 8),
           );
-          if (resDesc.statusCode == 200) {
-            final d = jsonDecode(utf8.decode(resDesc.bodyBytes));
-            if (d is Map && d['description'] != null) {
-              desc = d['description'].toString().trim();
-            } else if (d is List && d.isNotEmpty && d.first is Map) {
-              desc = (d.first['description'] ?? '').toString().trim();
+          if (resSum.statusCode == 200) {
+            final decoded = await AppHttpClient.decodeJsonAsync(resSum.bodyBytes);
+            if (decoded is Map) {
+              desc = (decoded['description'] ?? '').toString().trim();
+              summary = (decoded['summary'] ?? '').toString().trim();
+              point = (decoded['point'] ?? '').toString().trim();
+              if (decoded['summary_lines'] is List) {
+                summaryLines = List<String>.from(
+                  (decoded['summary_lines'] as List).map((e) => e.toString()),
+                );
+              }
+              if (decoded['point_by_point'] is List) {
+                pointByPoint = List<dynamic>.from(decoded['point_by_point'] as List);
+              }
             }
           }
         } catch (_) {}
-      }
 
-      collected.add({
-        'keyword': cleanKw,
-        'description': desc,
-        'summary': summary,
-        'point': point,
-        'summaryLines': summaryLines,
-        'pointByPoint': pointByPoint,
-      });
-    }
+        if (desc.isEmpty || desc.toLowerCase() == 'null') {
+          try {
+            final resDesc = await AppHttpClient.get(
+              Uri.parse('${AppConfig.keywordDesc}${Uri.encodeComponent(cleanKw)}/'),
+              ttl: const Duration(minutes: 15),
+              timeout: const Duration(seconds: 6),
+            );
+            if (resDesc.statusCode == 200) {
+              final d = await AppHttpClient.decodeJsonAsync(resDesc.bodyBytes);
+              if (d is Map && d['description'] != null) {
+                desc = d['description'].toString().trim();
+              } else if (d is List && d.isNotEmpty && d.first is Map) {
+                desc = (d.first['description'] ?? '').toString().trim();
+              }
+            }
+          } catch (_) {}
+        }
 
+        return {
+          'keyword': cleanKw,
+          'description': desc,
+          'summary': summary,
+          'point': point,
+          'summaryLines': summaryLines,
+          'pointByPoint': pointByPoint,
+        };
+      }),
+    );
+
+    final collected = parallelResults.whereType<Map<String, dynamic>>().toList();
     studyModeItems.assignAll(collected);
     isStudyModeLoading.value = false;
   }
@@ -209,63 +209,75 @@ class KeywordSearchController extends GetxController {
     }
 
     isPointsLoading.value = true;
-    final List<Map<String, String>> collected = [];
+    final cleanTargets = targets.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
 
-    for (final kw in targets) {
-      if (kw.trim().isEmpty) continue;
-
-      try {
-        // Fetch from keyword-search-summary API (returns full self & child points in 1 request)
-        final urlSum = "${AppConfig.keywordSearchSummary}?keyword=${Uri.encodeComponent(kw.trim())}&point_by_point=true";
-        final resSum = await AppHttpClient.get(
-          Uri.parse(urlSum),
-          ttl: const Duration(minutes: 15),
-          timeout: const Duration(seconds: 8),
-        );
-        if (resSum.statusCode == 200) {
-          final decoded = jsonDecode(utf8.decode(resSum.bodyBytes));
-          if (decoded is Map) {
-            final selfPoint = (decoded['point'] ?? "").toString().trim();
-            final selfKw = (decoded['keyword'] ?? kw).toString().trim();
-            if (selfPoint.isNotEmpty && !collected.any((e) => e['keyword'] == selfKw)) {
-              collected.insert(0, {'keyword': selfKw, 'point': selfPoint});
-            }
-
-            if (decoded['point_by_point'] is List) {
-              for (var item in decoded['point_by_point']) {
-                final k = (item['keyword'] ?? "").toString().trim();
-                final p = (item['point'] ?? "").toString().trim();
-                if (k.isNotEmpty && p.isNotEmpty && !collected.any((e) => e['keyword'] == k)) {
-                  collected.add({'keyword': k, 'point': p});
-                }
-              }
-            }
-          }
-        }
-      } catch (_) {}
-
-      // Fallback to masterKeywordPoints only if no points found
-      if (collected.isEmpty) {
+    final List<List<Map<String, String>>> perKeywordChunks = await Future.wait(
+      cleanTargets.map((cleanKw) async {
+        final List<Map<String, String>> chunk = [];
         try {
-          final urlMaster = "${AppConfig.masterKeywordPoints}?keyword=${Uri.encodeComponent(kw.trim())}";
-          final resMaster = await AppHttpClient.get(
-            Uri.parse(urlMaster),
+          final urlSum = "${AppConfig.keywordSearchSummary}?keyword=${Uri.encodeComponent(cleanKw)}&point_by_point=true";
+          final resSum = await AppHttpClient.get(
+            Uri.parse(urlSum),
             ttl: const Duration(minutes: 15),
-            timeout: const Duration(seconds: 5),
+            timeout: const Duration(seconds: 8),
           );
-          if (resMaster.statusCode == 200) {
-            final decoded = jsonDecode(utf8.decode(resMaster.bodyBytes));
-            if (decoded is Map && decoded['items'] is List) {
-              for (var item in decoded['items']) {
-                final k = (item['keyword'] ?? "").toString().trim();
-                final p = (item['point'] ?? item['category'] ?? "").toString().trim();
-                if (k.isNotEmpty && p.isNotEmpty && !collected.any((e) => e['keyword'] == k)) {
-                  collected.add({'keyword': k, 'point': p});
+          if (resSum.statusCode == 200) {
+            final decoded = await AppHttpClient.decodeJsonAsync(resSum.bodyBytes);
+            if (decoded is Map) {
+              final selfPoint = (decoded['point'] ?? "").toString().trim();
+              final selfKw = (decoded['keyword'] ?? cleanKw).toString().trim();
+              if (selfPoint.isNotEmpty) {
+                chunk.add({'keyword': selfKw, 'point': selfPoint});
+              }
+
+              if (decoded['point_by_point'] is List) {
+                for (var item in decoded['point_by_point']) {
+                  final k = (item['keyword'] ?? "").toString().trim();
+                  final p = (item['point'] ?? "").toString().trim();
+                  if (k.isNotEmpty && p.isNotEmpty) {
+                    chunk.add({'keyword': k, 'point': p});
+                  }
                 }
               }
             }
           }
         } catch (_) {}
+
+        if (chunk.isEmpty) {
+          try {
+            final urlMaster = "${AppConfig.masterKeywordPoints}?keyword=${Uri.encodeComponent(cleanKw)}";
+            final resMaster = await AppHttpClient.get(
+              Uri.parse(urlMaster),
+              ttl: const Duration(minutes: 15),
+              timeout: const Duration(seconds: 5),
+            );
+            if (resMaster.statusCode == 200) {
+              final decoded = await AppHttpClient.decodeJsonAsync(resMaster.bodyBytes);
+              if (decoded is Map && decoded['items'] is List) {
+                for (var item in decoded['items']) {
+                  final k = (item['keyword'] ?? "").toString().trim();
+                  final p = (item['point'] ?? item['category'] ?? "").toString().trim();
+                  if (k.isNotEmpty && p.isNotEmpty) {
+                    chunk.add({'keyword': k, 'point': p});
+                  }
+                }
+              }
+            }
+          } catch (_) {}
+        }
+        return chunk;
+      }),
+    );
+
+    final List<Map<String, String>> collected = [];
+    final Set<String> seenKeys = {};
+    for (final chunk in perKeywordChunks) {
+      for (final row in chunk) {
+        final k = row['keyword'] ?? '';
+        if (k.isNotEmpty && !seenKeys.contains(k)) {
+          seenKeys.add(k);
+          collected.add(row);
+        }
       }
     }
 
