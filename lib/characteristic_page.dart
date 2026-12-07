@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'characteristic_controller.dart';
 import 'characteristic_model.dart';
 import 'modern_study_card.dart';
+import 'page_guide_helper.dart';
 import 'psc_loading_logo.dart';
 
 class CharacteristicPage extends StatelessWidget {
@@ -60,7 +61,11 @@ class CharacteristicPage extends StatelessWidget {
             child: Obx(() {
                return Column(
                 children: [
-                  _buildHeader(),
+                  _buildHeader(context),
+                  const PageGuideBanner(
+                    guide: PageGuides.characteristic,
+                    margin: EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  ),
                   Expanded(
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 400),
@@ -94,7 +99,7 @@ class CharacteristicPage extends StatelessWidget {
     return _buildTreeView();
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(BuildContext context) {
     bool hasSelection = controller.selectedCategory.isNotEmpty;
     
     return Container(
@@ -131,6 +136,11 @@ class CharacteristicPage extends StatelessWidget {
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
+              ),
+              PageGuideHelper.helpButton(
+                context,
+                PageGuides.characteristic,
+                color: Colors.white,
               ),
             ],
           ),

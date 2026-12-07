@@ -18,6 +18,7 @@ import 'quick_check_widget.dart';
 import 'psc_loading_logo.dart'; // 🔥 Import Logo
 import 'ui_utils.dart';
 import 'feature_demo_controller.dart';
+import 'page_guide_helper.dart';
 
 class AppHomePage extends StatelessWidget {
   final HomeController ctrl = Get.put(HomeController());
@@ -1390,14 +1391,26 @@ class _HomeSearchBarState extends State<HomeSearchBar> {
           fontWeight: FontWeight.w500,
         ),
         decoration: InputDecoration(
-          hintText: "Search topics, keywords...",
-          hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
+          hintText: "Search topics (e.g. നദികൾ, കേരളം)...",
+          hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13.5),
           prefixIcon: const Icon(Icons.search_rounded, color: _green1),
-          suffixIcon: IconButton(
-            icon: const Icon(Icons.arrow_forward_rounded, color: _green1),
-            onPressed: () {
-              _submit(_controller.text);
-            },
+          suffixIcon: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                icon: Icon(Icons.help_outline_rounded, color: _green1.withOpacity(0.75), size: 20),
+                tooltip: "How search works",
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                onPressed: () => PageGuideHelper.openModal(context, PageGuides.keywordSearch),
+              ),
+              IconButton(
+                icon: const Icon(Icons.arrow_forward_rounded, color: _green1),
+                onPressed: () {
+                  _submit(_controller.text);
+                },
+              ),
+            ],
           ),
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(vertical: 15),

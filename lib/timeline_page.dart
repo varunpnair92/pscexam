@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'app_theme.dart';
 import 'timeline_controller.dart';
 import 'timeline_model.dart';
+import 'page_guide_helper.dart';
 
 class TimelinePage extends StatelessWidget {
   const TimelinePage({super.key});
@@ -25,7 +26,11 @@ class TimelinePage extends StatelessWidget {
                           ? "Timeline: ${ctrl.currentKeyword.value}"
                           : ctrl.pageTitle.value,
                       onBack: () => Get.back(),
+                      actions: [
+                        PageGuideHelper.helpButton(context, PageGuides.timeline),
+                      ],
                     )),
+                const PageGuideBanner(guide: PageGuides.timeline),
 
                 // ── Search Window (Only when opened without node keyword) ──
                 Obx(() {

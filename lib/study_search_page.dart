@@ -5,6 +5,7 @@ import 'modern_study_card.dart';
 import 'study_mode_page.dart';
 import 'read_mode_page.dart';
 import 'app_theme.dart';
+import 'page_guide_helper.dart';
 
 class StudySearchPage extends StatelessWidget {
   final StudySearchController ctrl = Get.put(StudySearchController());
@@ -73,12 +74,15 @@ class StudySearchPage extends StatelessWidget {
                       final kw = ctrl.currentKeyword.value;
                       Get.toNamed('/graphView', arguments: kw.isNotEmpty ? {"keyword": kw} : null);
                     },
-                  )
+                  ),
+                  PageGuideHelper.helpButton(context, PageGuides.studySearch),
                 ],
               ),
 
               // ─── SEARCH INPUT BAR (MALAYALAM & ENGLISH) ───
               _buildSearchBar(context),
+
+              const PageGuideBanner(guide: PageGuides.studySearch),
 
               // ─── RECENT SEARCH CHIPS ───
               _buildRecentSearchChips(),

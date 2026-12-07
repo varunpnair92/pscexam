@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'search_parent_navigation_controller.dart';
 import 'app_theme.dart';
 import 'ui_utils.dart';
+import 'page_guide_helper.dart';
 
 class SearchParentNavigationPage extends StatelessWidget {
   const SearchParentNavigationPage({super.key});
@@ -22,8 +23,12 @@ class SearchParentNavigationPage extends StatelessWidget {
                   AppTheme.buildPremiumAppBar(
                     title: controller.parentTitle.value,
                     onBack: () => Get.back(),
+                    actions: [
+                      PageGuideHelper.helpButton(context, PageGuides.searchParentNavigation),
+                    ],
                   ),
                   _buildSearchBar(controller, context),
+                  const PageGuideBanner(guide: PageGuides.searchParentNavigation),
                   _buildRecentSearchChips(controller),
                   Expanded(
                     child: controller.isLoading.value

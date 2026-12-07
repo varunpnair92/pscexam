@@ -5,6 +5,7 @@ import 'api_client.dart';
 import 'app_config.dart';
 import 'app_theme.dart';
 import 'auth_controller.dart';
+import 'page_guide_helper.dart';
 import 'syllabus_offline_store.dart';
 
 /// Interactive Active-Recall Flashcard Deck modal built from topic point-by-point items.
@@ -339,37 +340,47 @@ class _WeakTopicsRevisionPageState extends State<WeakTopicsRevisionPage> {
         backgroundColor: Colors.white,
         foregroundColor: AppTheme.textDark,
         elevation: 0.5,
+        actions: [
+          PageGuideHelper.helpButton(context, PageGuides.weakRevision),
+        ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
-          : _error.isNotEmpty
-              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error)))
-              : _questions.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(28),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.verified_rounded, size: 56, color: AppTheme.primary),
-                            const SizedBox(height: 12),
-                            const Text(
-                              'No Missed Questions Yet!',
-                              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+      body: Column(
+        children: [
+          const PageGuideBanner(
+            guide: PageGuides.weakRevision,
+            margin: EdgeInsets.fromLTRB(16, 12, 16, 4),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
+                : _error.isNotEmpty
+                    ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error)))
+                    : _questions.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(28),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(Icons.verified_rounded, size: 56, color: AppTheme.primary),
+                                  const SizedBox(height: 12),
+                                  const Text(
+                                    'No Missed Questions Yet!',
+                                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Attempt exams or Quick Check polls — wrong answers automatically appear here for 10-minute revision.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(color: Colors.grey.shade600, fontSize: 13.5),
+                                  ),
+                                ],
+                              ),
                             ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Attempt exams or Quick Check polls — wrong answers automatically appear here for 10-minute revision.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: Colors.grey.shade600, fontSize: 13.5),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.all(16),
-                      children: [
+                          )
+                        : ListView(
+                            padding: const EdgeInsets.all(16),
+                            children: [
                         Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
@@ -494,6 +505,9 @@ class _WeakTopicsRevisionPageState extends State<WeakTopicsRevisionPage> {
                         }),
                       ],
                     ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -558,6 +572,9 @@ class _StreakLeaderboardPageState extends State<StreakLeaderboardPage> {
         backgroundColor: Colors.white,
         foregroundColor: AppTheme.textDark,
         elevation: 0.5,
+        actions: [
+          PageGuideHelper.helpButton(context, PageGuides.streakLeaderboard),
+        ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
@@ -566,6 +583,10 @@ class _StreakLeaderboardPageState extends State<StreakLeaderboardPage> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  const PageGuideBanner(
+                    guide: PageGuides.streakLeaderboard,
+                    margin: EdgeInsets.only(bottom: 14),
+                  ),
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
@@ -752,11 +773,18 @@ class _StatementPracticePageState extends State<StatementPracticePage> {
         backgroundColor: Colors.white,
         foregroundColor: AppTheme.textDark,
         elevation: 0.5,
+        actions: [
+          PageGuideHelper.helpButton(context, PageGuides.statementPractice),
+        ],
       ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
+            const PageGuideBanner(
+              guide: PageGuides.statementPractice,
+              margin: EdgeInsets.only(bottom: 12),
+            ),
             Row(
               children: [
                 Expanded(
@@ -892,52 +920,65 @@ class _OfflineDownloadsPageState extends State<OfflineDownloadsPage> {
         backgroundColor: Colors.white,
         foregroundColor: AppTheme.textDark,
         elevation: 0.5,
+        actions: [
+          PageGuideHelper.helpButton(context, PageGuides.offlineDownloads),
+        ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
-          : _packs.isEmpty
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'No offline syllabus packs saved yet.\nOpen any course in Syllabus Study and tap the Download icon to read offline!',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: _packs.length,
-                  itemBuilder: (_, i) {
-                    final p = _packs[i];
-                    final rid = int.tryParse((p['root_id'] ?? 0).toString()) ?? 0;
-                    final kw = (p['root_keyword'] ?? 'Course').toString();
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          backgroundColor: Color(0xFFECFDF5),
-                          child: Icon(Icons.offline_pin_rounded, color: AppTheme.primary),
+      body: Column(
+        children: [
+          const PageGuideBanner(
+            guide: PageGuides.offlineDownloads,
+            margin: EdgeInsets.fromLTRB(16, 12, 16, 4),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
+                : _packs.isEmpty
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text(
+                            'No offline syllabus packs saved yet.\nOpen any course in Syllabus Study and tap the Download icon to read offline!',
+                            textAlign: TextAlign.center,
+                          ),
                         ),
-                        title: Text(kw, style: const TextStyle(fontWeight: FontWeight.w800)),
-                        subtitle: Text('${p['topics_count'] ?? 0} lessons saved locally'),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626)),
-                          onPressed: () async {
-                            await SyllabusOfflineStore.removePack(rid);
-                            _load();
-                          },
-                        ),
-                        onTap: () => Get.toNamed('/syllabusstudy', arguments: {
-                          'title': kw,
-                          'keyword': kw,
-                          'kid': rid,
-                        }),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: _packs.length,
+                        itemBuilder: (_, i) {
+                          final p = _packs[i];
+                          final rid = int.tryParse((p['root_id'] ?? 0).toString()) ?? 0;
+                          final kw = (p['root_keyword'] ?? 'Course').toString();
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            child: ListTile(
+                              leading: const CircleAvatar(
+                                backgroundColor: Color(0xFFECFDF5),
+                                child: Icon(Icons.offline_pin_rounded, color: AppTheme.primary),
+                              ),
+                              title: Text(kw, style: const TextStyle(fontWeight: FontWeight.w800)),
+                              subtitle: Text('${p['topics_count'] ?? 0} lessons saved locally'),
+                              trailing: IconButton(
+                                icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626)),
+                                onPressed: () async {
+                                  await SyllabusOfflineStore.removePack(rid);
+                                  _load();
+                                },
+                              ),
+                              onTap: () => Get.toNamed('/syllabusstudy', arguments: {
+                                'title': kw,
+                                'keyword': kw,
+                                'kid': rid,
+                              }),
+                            ),
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
+          ),
+        ],
+      ),
     );
   }
 }

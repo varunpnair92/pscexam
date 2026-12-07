@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'keyword_details_controller.dart';
+import 'page_guide_helper.dart';
 
 class GraphViewPage extends StatelessWidget {
   final KeywordDetailsController ctrl = Get.isRegistered<KeywordDetailsController>()
@@ -57,12 +58,14 @@ class GraphViewPage extends StatelessWidget {
                 ctrl.fetchKeywordDetails(ctrl.currentKeyword.value);
               }
             },
-          )
+          ),
+          PageGuideHelper.helpButton(context, PageGuides.graphView, color: _secondaryAccent),
         ],
       ),
       body: Column(
         children: [
           _searchHeader(),
+          const PageGuideBanner(guide: PageGuides.graphView, darkTheme: true),
           Expanded(
             child: Obx(() {
               if (ctrl.isLoading.value) {

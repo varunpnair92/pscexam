@@ -6,6 +6,7 @@ import 'math_formula.dart';
 import 'smart_explanation_card.dart';
 import 'study_mode_page.dart';
 import 'read_mode_page.dart';
+import 'page_guide_helper.dart';
 
 class KeywordSearchPage extends StatelessWidget {
   final KeywordSearchController ctrl = Get.put(KeywordSearchController());
@@ -80,13 +81,16 @@ class KeywordSearchPage extends StatelessWidget {
                   : (ctrl.keywordsList.isNotEmpty ? ctrl.keywordsList.first : "");
               Get.toNamed('/graphView', arguments: {"keyword": kw});
             },
-          )
+          ),
+          PageGuideHelper.helpButton(context, PageGuides.keywordSearch, color: _green1),
         ],
       ),
       body: Column(
         children: [
           // ── Search bar to initiate new searches ──
           _searchBar(),
+
+          const PageGuideBanner(guide: PageGuides.keywordSearch),
 
           // ── Keyword Tiles for Multiple Keywords ──
           _keywordTiles(),
@@ -165,7 +169,7 @@ class KeywordSearchPage extends StatelessWidget {
             }
           },
           decoration: InputDecoration(
-            hintText: "Search topics (e.g. Kerala, PSC)...",
+            hintText: "Search & combine topics (e.g. നദികൾ, then കേരളം)...",
             hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
             prefixIcon: const Icon(Icons.search_rounded, color: _green1, size: 20),
             suffixIcon: IconButton(

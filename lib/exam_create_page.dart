@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'exam_create_controller.dart';
 import 'app_theme.dart';
+import 'page_guide_helper.dart';
 
 class ExamCreatePage extends StatelessWidget {
   const ExamCreatePage({super.key});
@@ -36,6 +37,10 @@ class ExamCreatePage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        PageGuideBanner(
+                          guide: PageGuides.examCreate,
+                          margin: const EdgeInsets.only(bottom: 14),
+                        ),
                         // 1. HERO BANNER
                         _buildHeroBanner(context),
                         const SizedBox(height: 24),
@@ -89,6 +94,11 @@ class ExamCreatePage extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+          PageGuideHelper.helpButton(
+            context,
+            PageGuides.examCreate,
+            color: _green1,
           ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded, color: _green1, size: 22),

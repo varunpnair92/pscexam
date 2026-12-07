@@ -9,6 +9,7 @@ import 'app_theme.dart';
 import 'auth_controller.dart';
 import 'math_formula.dart';
 import 'modern_study_card.dart';
+import 'page_guide_helper.dart';
 import 'read_mode_page.dart';
 import 'smart_note_parser.dart';
 import 'study_hub_features.dart';
@@ -1028,7 +1029,11 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                                 _buildBookSearchBar(),
                                 const SizedBox(height: 10),
                                 _buildFilterPills(),
-                                const SizedBox(height: 16),
+                                const SizedBox(height: 12),
+                                const PageGuideBanner(
+                                  guide: PageGuides.syllabusStudy,
+                                  margin: EdgeInsets.only(bottom: 12),
+                                ),
                                 _buildChaptersHeader(visibleChapters),
                                 const SizedBox(height: 10),
                                 if (visibleChapters.isEmpty)
@@ -1140,6 +1145,11 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                     ),
             ),
           ],
+          PageGuideHelper.helpButton(
+            context,
+            PageGuides.syllabusStudy,
+            color: _green1,
+          ),
           if (_rawChapters.isNotEmpty && scopeQCount > 0)
             TextButton.icon(
               onPressed: () => _openTopicStudy(scopeNode, initialTab: 2),

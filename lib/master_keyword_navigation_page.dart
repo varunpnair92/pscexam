@@ -4,6 +4,7 @@ import 'master_keyword_navigation_controller.dart';
 import 'app_theme.dart';
 import 'ui_utils.dart';
 import 'study_mode_page.dart';
+import 'page_guide_helper.dart';
 
 class MasterKeywordNavigationPage extends StatelessWidget {
   const MasterKeywordNavigationPage({super.key});
@@ -41,6 +42,7 @@ class MasterKeywordNavigationPage extends StatelessWidget {
                         tooltip: "Reset to Roots",
                         onPressed: () => controller.resetToRoots(),
                       ),
+                    PageGuideHelper.helpButton(context, PageGuides.masterKeyword),
                   ],
                 ),
 
@@ -49,6 +51,7 @@ class MasterKeywordNavigationPage extends StatelessWidget {
                   _buildSearchBar(controller, context),
                   _buildRecentSearchChips(controller),
                 ],
+                const PageGuideBanner(guide: PageGuides.masterKeyword),
 
                 // Breadcrumb Navigation
                 if (controller.breadcrumbs.isNotEmpty)

@@ -4,6 +4,7 @@ import 'parent_navigation_controller.dart';
 import 'app_theme.dart';
 import 'ui_utils.dart';
 import 'auth_controller.dart';
+import 'page_guide_helper.dart';
 
 class ParentNavigationPage extends StatelessWidget {
   const ParentNavigationPage({super.key});
@@ -22,7 +23,11 @@ class ParentNavigationPage extends StatelessWidget {
               AppTheme.buildPremiumAppBar(
                 title: controller.parentTitle.value,
                 onBack: () => Get.back(),
+                actions: [
+                  PageGuideHelper.helpButton(context, PageGuides.parentNavigation),
+                ],
               ),
+              const PageGuideBanner(guide: PageGuides.parentNavigation),
               Expanded(
                 child: controller.isLoading.value
                     ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
