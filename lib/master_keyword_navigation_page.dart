@@ -5,6 +5,7 @@ import 'app_theme.dart';
 import 'ui_utils.dart';
 import 'study_mode_page.dart';
 import 'page_guide_helper.dart';
+import 'spotlight_tour.dart';
 
 class MasterKeywordNavigationPage extends StatelessWidget {
   const MasterKeywordNavigationPage({super.key});
@@ -14,7 +15,37 @@ class MasterKeywordNavigationPage extends StatelessWidget {
     final MasterKeywordNavigationController controller =
         Get.put(MasterKeywordNavigationController());
 
-    return Scaffold(
+    return SpotlightTourHost(
+      tourKey: 'master_keyword',
+      keyNames: const ['searchInput', 'nodesGrid', 'helpBtn'],
+      stepsBuilder: (_) => const [
+        SpotlightStep(
+          keyName: 'searchInput',
+          title: '1. Search or Pick a Subject Root',
+          description:
+              'Search a keyword here or tap any subject card below to drill down step-by-step from course to sub-topics.',
+          exampleText: 'Example: LDC → പൊതുവിജ്ഞാനം → കേരളം → നവോത്ഥാനം',
+          tapHint: 'Click here!',
+          borderRadius: 16,
+        ),
+        SpotlightStep(
+          keyName: 'nodesGrid',
+          title: '2. Tap Any Topic Card to Drill Down',
+          description:
+              'Tap a card to inspect child topics, or open Study Mode from the top bar or focused topic banner.',
+          tapHint: 'Open Topic',
+          borderRadius: 16,
+        ),
+        SpotlightStep(
+          keyName: 'helpBtn',
+          title: '3. Help & Replay Tour',
+          description:
+              'Tap this ? icon anytime to view instructions or replay the animated tour.',
+          tapHint: 'Help / Tour',
+          borderRadius: 20,
+        ),
+      ],
+      builder: (context, tourKeys, _) => Scaffold(
       backgroundColor: AppTheme.background,
       body: Stack(
         children: [
@@ -42,13 +73,19 @@ class MasterKeywordNavigationPage extends StatelessWidget {
                         tooltip: "Reset to Roots",
                         onPressed: () => controller.resetToRoots(),
                       ),
-                    PageGuideHelper.helpButton(context, PageGuides.masterKeyword),
+                    KeyedSubtree(
+                      key: tourKeys['helpBtn'],
+                      child: PageGuideHelper.helpButton(context, PageGuides.masterKeyword),
+                    ),
                   ],
                 ),
 
                 // Search Bar & Recent Search Chips (Shown ONLY when NO keyword is configured on the node)
                 if (!controller.hasNodeKeyword.value) ...[
-                  _buildSearchBar(controller, context),
+                  KeyedSubtree(
+                    key: tourKeys['searchInput'],
+                    child: _buildSearchBar(controller, context),
+                  ),
                   _buildRecentSearchChips(controller),
                 ],
                 const PageGuideBanner(guide: PageGuides.masterKeyword),
@@ -69,13 +106,17 @@ class MasterKeywordNavigationPage extends StatelessWidget {
                         )
                       : controller.nodes.isEmpty
                           ? _buildEmptyState(controller)
-                          : _buildNodesGrid(controller),
+                          : KeyedSubtree(
+                              key: tourKeys['nodesGrid'],
+                              child: _buildNodesGrid(controller),
+                            ),
                 ),
               ],
             ),
           ),
         ],
       ),
+    ),
     );
   }
 

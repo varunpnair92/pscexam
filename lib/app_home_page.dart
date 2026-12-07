@@ -19,6 +19,7 @@ import 'psc_loading_logo.dart'; // 🔥 Import Logo
 import 'ui_utils.dart';
 import 'feature_demo_controller.dart';
 import 'page_guide_helper.dart';
+import 'spotlight_tour.dart';
 
 class AppHomePage extends StatelessWidget {
   final HomeController ctrl = Get.put(HomeController());
@@ -40,7 +41,48 @@ class AppHomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Obx(() {
+    return SpotlightTourHost(
+      tourKey: 'home',
+      keyNames: const ['searchBar', 'quickActions', 'smartGrid', 'tourButton'],
+      initialDelay: const Duration(milliseconds: 1100),
+      stepsBuilder: (_) => [
+        SpotlightStep(
+          keyName: 'searchBar',
+          title: 'Search & Combine Any Topics',
+          description:
+              'Tap here to open Multi-Keyword Search. Search your first topic like "നദികൾ", then add "കേരളം" to get only Kerala rivers!',
+          exampleText: 'Example: Search "നദികൾ" → then add "കേരളം"',
+          tapHint: 'Click here to Search!',
+          borderRadius: 16,
+          primaryActionLabel: 'Try Search →',
+          onTargetTap: () => Get.toNamed('/keywordSearch', arguments: {'keyword': 'നദികൾ'}),
+        ),
+        const SpotlightStep(
+          keyName: 'quickActions',
+          title: 'Quick Actions & Study Tools',
+          description:
+              'Tap Mind Map, Hierarchy tree, Exam Analysis, Review, or Results anytime for visual study and test tracking.',
+          tapHint: 'Tap a tool!',
+          borderRadius: 16,
+        ),
+        const SpotlightStep(
+          keyName: 'smartGrid',
+          title: 'Smart Practice & Revision Hub',
+          description:
+              'Fixed quick tiles for Weak-Spot Revision, PSC Statement & Chronology Quiz, Daily Streaks, and Offline Study Packs.',
+          tapHint: 'Practice here!',
+          borderRadius: 16,
+        ),
+        const SpotlightStep(
+          keyName: 'tourButton',
+          title: 'Replay Click Guide Anytime',
+          description:
+              'Need a refresher? Tap this icon on Home (or the ? icon inside any page) to replay the animated walkthrough.',
+          tapHint: 'Click Tour',
+          borderRadius: 20,
+        ),
+      ],
+      builder: (context, tourKeys, replayTour) => Obx(() {
       final isDark = ThemeController.instance.isDarkMode.value;
       return Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -71,7 +113,7 @@ class AppHomePage extends StatelessWidget {
                   return CustomScrollView(
                     physics: const BouncingScrollPhysics(),
                     slivers: [
-                      _buildSliverAppBar(),
+                      _buildSliverAppBar(tourKeys, replayTour),
                       SliverPadding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         sliver: SliverList(
@@ -88,7 +130,7 @@ class AppHomePage extends StatelessWidget {
                             _examStatsSection(),
                             const SizedBox(height: 24),
                             ..._buildLowerDynamicSections(ctrl),
-                            _boxedSection(child: _quickActions()),
+                            _boxedSection(child: _quickActions(tourKeys)),
                             const SizedBox(height: 32),
                           ]),
                         ),
@@ -105,7 +147,8 @@ class AppHomePage extends StatelessWidget {
         ),
       ),
     );
-    });
+    }),
+    );
   }
 
   List<Widget> _buildUpperDynamicSections(HomeController ctrl) {
@@ -179,7 +222,7 @@ class AppHomePage extends StatelessWidget {
   }
 
   // ─── SliverAppBar ─────────────────────────────────────────────
-  Widget _buildSliverAppBar() {
+  Widget _buildSliverAppBar(Map<String, GlobalKey> tourKeys, VoidCallback replayTour) {
     return SliverAppBar(
       expandedHeight: 200, // 🔥 Reduced for better small screen fit
       pinned: true,
@@ -253,7 +296,7 @@ class AppHomePage extends StatelessWidget {
                       ),
                       const SizedBox(height: 14),
                       // ── Search Bar inside header ──
-                      const HomeSearchBar(),
+                      HomeSearchBar(key: tourKeys['searchBar']),
                     ],
                   ),
                 ),
@@ -322,6 +365,12 @@ class AppHomePage extends StatelessWidget {
         ],
       ),
       actions: [
+        IconButton(
+          key: tourKeys['tourButton'],
+          tooltip: 'Interactive Click Tour',
+          icon: const Icon(Icons.touch_app_rounded, color: Colors.white),
+          onPressed: replayTour,
+        ),
         IconButton(
           tooltip: 'App Feature Demo',
           icon: const Icon(Icons.auto_awesome, color: Colors.amberAccent),
@@ -926,7 +975,7 @@ class AppHomePage extends StatelessWidget {
   }
 
   // ─── Quick Actions ────────────────────────────────────────────
-  Widget _quickActions() {
+  Widget _quickActions(Map<String, GlobalKey> tourKeys) {
     final actions = [
       {
         'icon': Icons.hub_rounded,
@@ -966,6 +1015,7 @@ class AppHomePage extends StatelessWidget {
         _sectionTitle('⚡ Quick Actions'),
         const SizedBox(height: 12),
         Row(
+          key: tourKeys['quickActions'],
           children: actions.asMap().entries.map((entry) {
             final a = entry.value;
             final isLast = entry.key == actions.length - 1;
@@ -1008,50 +1058,55 @@ class AppHomePage extends StatelessWidget {
           }).toList(),
         ),
         const SizedBox(height: 14),
-        Row(
+        Column(
+          key: tourKeys['smartGrid'],
           children: [
-            Expanded(
-              child: _fixedSmartActionCard(
-                icon: Icons.psychology_rounded,
-                title: 'Weak Revision',
-                subtitle: 'Missed Qs & weak spots',
-                color: const Color(0xFFD97706),
-                route: '/weakRevision',
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: _fixedSmartActionCard(
+                    icon: Icons.psychology_rounded,
+                    title: 'Weak Revision',
+                    subtitle: 'Missed Qs & weak spots',
+                    color: const Color(0xFFD97706),
+                    route: '/weakRevision',
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _fixedSmartActionCard(
+                    icon: Icons.rule_folder_rounded,
+                    title: 'Statement Quiz',
+                    subtitle: 'Statements & chronology',
+                    color: const Color(0xFF4F46E5),
+                    route: '/statementPractice',
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _fixedSmartActionCard(
-                icon: Icons.rule_folder_rounded,
-                title: 'Statement Quiz',
-                subtitle: 'Statements & chronology',
-                color: const Color(0xFF4F46E5),
-                route: '/statementPractice',
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _fixedSmartActionCard(
-                icon: Icons.local_fire_department_rounded,
-                title: 'Streak & Rank',
-                subtitle: 'Daily XP & leaderboard',
-                color: const Color(0xFFDC2626),
-                route: '/streakLeaderboard',
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _fixedSmartActionCard(
-                icon: Icons.offline_pin_rounded,
-                title: 'Offline Packs',
-                subtitle: 'Saved syllabus books',
-                color: _green1,
-                route: '/offlineDownloads',
-              ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _fixedSmartActionCard(
+                    icon: Icons.local_fire_department_rounded,
+                    title: 'Streak & Rank',
+                    subtitle: 'Daily XP & leaderboard',
+                    color: const Color(0xFFDC2626),
+                    route: '/streakLeaderboard',
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _fixedSmartActionCard(
+                    icon: Icons.offline_pin_rounded,
+                    title: 'Offline Packs',
+                    subtitle: 'Saved syllabus books',
+                    color: _green1,
+                    route: '/offlineDownloads',
+                  ),
+                ),
+              ],
             ),
           ],
         ),

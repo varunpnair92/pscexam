@@ -6,6 +6,7 @@ import 'study_mode_page.dart';
 import 'read_mode_page.dart';
 import 'app_theme.dart';
 import 'page_guide_helper.dart';
+import 'spotlight_tour.dart';
 
 class StudySearchPage extends StatelessWidget {
   final StudySearchController ctrl = Get.put(StudySearchController());
@@ -18,7 +19,29 @@ class StudySearchPage extends StatelessWidget {
     if (ctrl.currentKeyword.value.isNotEmpty && textCtrl.text.isEmpty) {
       textCtrl.text = ctrl.currentKeyword.value;
     }
-    return Scaffold(
+    return SpotlightTourHost(
+      tourKey: 'study_search',
+      keyNames: const ['searchInput', 'readModeAction'],
+      stepsBuilder: (_) => const [
+        SpotlightStep(
+          keyName: 'searchInput',
+          title: '1. Search Topic in English or Malayalam',
+          description:
+              'Type any PSC topic in Malayalam or Manglish here and tap search to load detailed notes, summary points & MCQs.',
+          exampleText: 'Example: "ശ്രീനാരായണഗുരു" or "mauryas"',
+          tapHint: 'Search here!',
+          borderRadius: 16,
+        ),
+        SpotlightStep(
+          keyName: 'readModeAction',
+          title: '2. Swipe Read, Study Mode & Mind Map',
+          description:
+              'Once loaded, tap these icons to open full-screen Swipe Read, Study Mode flashcards, or Graph Mind Map.',
+          tapHint: 'Switch Mode',
+          borderRadius: 20,
+        ),
+      ],
+      builder: (context, tourKeys, _) => Scaffold(
       backgroundColor: AppTheme.background,
       body: Stack(
         children: [
@@ -33,6 +56,7 @@ class StudySearchPage extends StatelessWidget {
                 onBack: ctrl.handleBack,
                 actions: [
                   IconButton(
+                    key: tourKeys['readModeAction'],
                     icon: const Icon(Icons.chrome_reader_mode_rounded, color: AppTheme.primary),
                     tooltip: "Open Read Mode (Swipe Pages)",
                     onPressed: () {
@@ -80,7 +104,7 @@ class StudySearchPage extends StatelessWidget {
               ),
 
               // ─── SEARCH INPUT BAR (MALAYALAM & ENGLISH) ───
-              _buildSearchBar(context),
+              KeyedSubtree(key: tourKeys['searchInput'], child: _buildSearchBar(context)),
 
               const PageGuideBanner(guide: PageGuides.studySearch),
 
@@ -192,6 +216,7 @@ class StudySearchPage extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 

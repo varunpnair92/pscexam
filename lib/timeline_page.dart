@@ -4,6 +4,7 @@ import 'app_theme.dart';
 import 'timeline_controller.dart';
 import 'timeline_model.dart';
 import 'page_guide_helper.dart';
+import 'spotlight_tour.dart';
 
 class TimelinePage extends StatelessWidget {
   const TimelinePage({super.key});
@@ -12,7 +13,29 @@ class TimelinePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final TimelineController ctrl = Get.put(TimelineController());
 
-    return Scaffold(
+    return SpotlightTourHost(
+      tourKey: 'timeline',
+      keyNames: const ['searchInput', 'helpBtn'],
+      stepsBuilder: (_) => const [
+        SpotlightStep(
+          keyName: 'searchInput',
+          title: '1. Search Historical Topic',
+          description:
+              'Type a historical event or movement here (or tap a suggested tag below) to see events sorted year-by-year.',
+          exampleText: 'Example: "കേരള സമരങ്ങൾ" or "സ്വാതന്ത്ര്യ സമരം"',
+          tapHint: 'Search Event!',
+          borderRadius: 16,
+        ),
+        SpotlightStep(
+          keyName: 'helpBtn',
+          title: '2. Quick Guide & Replay',
+          description:
+              'Tap ? anytime for timeline tips or to replay this visual click tour.',
+          tapHint: 'Help / Tour',
+          borderRadius: 20,
+        ),
+      ],
+      builder: (context, tourKeys, _) => Scaffold(
       backgroundColor: AppTheme.background,
       body: Stack(
         children: [
@@ -27,7 +50,10 @@ class TimelinePage extends StatelessWidget {
                           : ctrl.pageTitle.value,
                       onBack: () => Get.back(),
                       actions: [
-                        PageGuideHelper.helpButton(context, PageGuides.timeline),
+                        KeyedSubtree(
+                          key: tourKeys['helpBtn'],
+                          child: PageGuideHelper.helpButton(context, PageGuides.timeline),
+                        ),
                       ],
                     )),
                 const PageGuideBanner(guide: PageGuides.timeline),
@@ -37,17 +63,20 @@ class TimelinePage extends StatelessWidget {
                   if (ctrl.hasInitialKeyword.value) {
                     return const SizedBox.shrink();
                   }
-                  return AppTheme.buildPremiumSearchBar(
-                    controller: ctrl.searchCtrl,
-                    hintText: "Enter keyword (e.g., കേരള സമരങ്ങൾ)...",
-                    onChanged: (val) {
-                      if (val.isEmpty) {
-                        ctrl.currentKeyword.value = "";
-                      }
-                    },
-                    onClear: ctrl.clearSearch,
-                    onSubmitted: (query) => ctrl.onSearchSubmit(query),
-                    onSearchTap: () => ctrl.onSearchSubmit(ctrl.searchCtrl.text),
+                  return KeyedSubtree(
+                    key: tourKeys['searchInput'],
+                    child: AppTheme.buildPremiumSearchBar(
+                      controller: ctrl.searchCtrl,
+                      hintText: "Enter keyword (e.g., കേരള സമരങ്ങൾ)...",
+                      onChanged: (val) {
+                        if (val.isEmpty) {
+                          ctrl.currentKeyword.value = "";
+                        }
+                      },
+                      onClear: ctrl.clearSearch,
+                      onSubmitted: (query) => ctrl.onSearchSubmit(query),
+                      onSearchTap: () => ctrl.onSearchSubmit(ctrl.searchCtrl.text),
+                    ),
                   );
                 }),
 
@@ -76,6 +105,7 @@ class TimelinePage extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 

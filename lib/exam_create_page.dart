@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'exam_create_controller.dart';
 import 'app_theme.dart';
 import 'page_guide_helper.dart';
+import 'spotlight_tour.dart';
 
 class ExamCreatePage extends StatelessWidget {
   const ExamCreatePage({super.key});
@@ -16,7 +17,37 @@ class ExamCreatePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final ExamCreateController ctrl = Get.put(ExamCreateController());
 
-    return Scaffold(
+    return SpotlightTourHost(
+      tourKey: 'exam_create',
+      keyNames: const ['keywordBox', 'countBox', 'generateBtn'],
+      stepsBuilder: (_) => const [
+        SpotlightStep(
+          keyName: 'keywordBox',
+          title: '1. Enter Topic or Pick Popular Tag',
+          description:
+              'Type any topic or tap a suggested tag here to choose questions for your custom mock exam.',
+          exampleText: 'Example: "ഗാന്ധി" or "കേരളം" → Choose 20 Qs',
+          tapHint: 'Enter Topic!',
+          borderRadius: 18,
+        ),
+        SpotlightStep(
+          keyName: 'countBox',
+          title: '2. Choose Question Count',
+          description:
+              'Pick 10–50 questions or adjust using + / - before starting.',
+          tapHint: 'Pick Count',
+          borderRadius: 16,
+        ),
+        SpotlightStep(
+          keyName: 'generateBtn',
+          title: '3. Tap Generate Exam',
+          description:
+              'Tap here to launch a timed mock exam right away on your selected topic.',
+          tapHint: 'Start Exam!',
+          borderRadius: 18,
+        ),
+      ],
+      builder: (context, tourKeys, _) => Scaffold(
       backgroundColor: AppTheme.background,
       body: Stack(
         children: [
@@ -46,15 +77,24 @@ class ExamCreatePage extends StatelessWidget {
                         const SizedBox(height: 24),
 
                         // 2. KEYWORD SEARCH SECTION
-                        _buildKeywordSection(ctrl),
+                        KeyedSubtree(
+                          key: tourKeys['keywordBox'],
+                          child: _buildKeywordSection(ctrl),
+                        ),
                         const SizedBox(height: 24),
 
                         // 3. QUESTION COUNT SECTION
-                        _buildQuestionCountSection(ctrl),
+                        KeyedSubtree(
+                          key: tourKeys['countBox'],
+                          child: _buildQuestionCountSection(ctrl),
+                        ),
                         const SizedBox(height: 32),
 
                         // 4. GENERATE EXAM BUTTON
-                        _buildGenerateButton(ctrl),
+                        KeyedSubtree(
+                          key: tourKeys['generateBtn'],
+                          child: _buildGenerateButton(ctrl),
+                        ),
                         const SizedBox(height: 24),
 
                         // 5. TIPS / HINTS CARD
@@ -69,6 +109,7 @@ class ExamCreatePage extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 

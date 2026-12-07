@@ -7,6 +7,7 @@ import 'smart_explanation_card.dart';
 import 'study_mode_page.dart';
 import 'read_mode_page.dart';
 import 'page_guide_helper.dart';
+import 'spotlight_tour.dart';
 
 class KeywordSearchPage extends StatelessWidget {
   final KeywordSearchController ctrl = Get.put(KeywordSearchController());
@@ -43,7 +44,62 @@ class KeywordSearchPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return SpotlightTourHost(
+      tourKey: 'keyword_search',
+      keyNames: const ['searchInput', 'keywordChips', 'pointControls', 'studyAction'],
+      stepsBuilder: (_) {
+        final hasRiver = ctrl.keywordsList.any((k) => k.contains('നദികൾ'));
+        final hasKerala = ctrl.keywordsList.any((k) => k.contains('കേരളം'));
+        return [
+          SpotlightStep(
+            keyName: 'searchInput',
+            title: !hasRiver
+                ? '1. Search First Keyword (e.g. നദികൾ)'
+                : !hasKerala
+                    ? 'Now Add Second Keyword (കേരളം)!'
+                    : 'Search & Combine Keywords',
+            description: !hasRiver
+                ? 'Type a topic like "നദികൾ" here and tap search. Then search a second keyword like "കേരളം" to combine them!'
+                : !hasKerala
+                    ? '"നദികൾ" is loaded! Now search "കേരളം" here so results narrow down strictly to "നദികൾ" related to "കേരളം".'
+                    : 'Type more keywords anytime to combine and filter exact PSC questions & notes.',
+            exampleText: 'Example: Search "നദികൾ" → then add "കേരളം"',
+            tapHint: 'Type & Search!',
+            borderRadius: 16,
+            primaryActionLabel: !hasRiver
+                ? 'Demo: നദികൾ →'
+                : (!hasKerala ? 'Demo: + കേരളം →' : null),
+            onTargetTap: (!hasRiver || !hasKerala)
+                ? () => ctrl.processSearchQuery(!hasRiver ? 'നദികൾ' : 'കേരളം')
+                : null,
+          ),
+          const SpotlightStep(
+            keyName: 'keywordChips',
+            title: '2. Switch or Combine Keyword Chips',
+            description:
+                'Tap "All Topics" to see combined results (നദികൾ + കേരളം), or tap an individual chip to inspect that topic alone.',
+            tapHint: 'Tap Chips!',
+            borderRadius: 20,
+          ),
+          const SpotlightStep(
+            keyName: 'pointControls',
+            title: '3. Show Points & Study Mode',
+            description:
+                'Tick "Show Point" for crisp bullet points or switch to Study Mode for focused revision.',
+            tapHint: 'Toggle View',
+            borderRadius: 12,
+          ),
+          const SpotlightStep(
+            keyName: 'studyAction',
+            title: '4. Open Full Study Page',
+            description:
+                'Tap the book icon anytime to open full notes, flashcards, and Mind Map for your selected keywords.',
+            tapHint: 'Study Mode',
+            borderRadius: 20,
+          ),
+        ];
+      },
+      builder: (context, tourKeys, _) => Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
         elevation: 0,
@@ -68,6 +124,7 @@ class KeywordSearchPage extends StatelessWidget {
         centerTitle: true,
         actions: [
           IconButton(
+            key: tourKeys['studyAction'],
             icon: const Icon(Icons.auto_stories_rounded, color: _green1),
             tooltip: "Open Study Page",
             onPressed: () => _openStudyPage(),
@@ -88,15 +145,15 @@ class KeywordSearchPage extends StatelessWidget {
       body: Column(
         children: [
           // ── Search bar to initiate new searches ──
-          _searchBar(),
+          KeyedSubtree(key: tourKeys['searchInput'], child: _searchBar()),
 
           const PageGuideBanner(guide: PageGuides.keywordSearch),
 
           // ── Keyword Tiles for Multiple Keywords ──
-          _keywordTiles(),
+          _keywordTiles(chipsKey: tourKeys['keywordChips']),
 
           // ── Checkbox: Show Point ──
-          _showPointCheckbox(),
+          KeyedSubtree(key: tourKeys['pointControls'], child: _showPointCheckbox()),
           
           Expanded(
             child: Obx(() {
@@ -145,6 +202,7 @@ class KeywordSearchPage extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -189,7 +247,7 @@ class KeywordSearchPage extends StatelessWidget {
     );
   }
 
-  Widget _keywordTiles() {
+  Widget _keywordTiles({Key? chipsKey}) {
     return Obx(() {
       if (ctrl.keywordsList.isEmpty) {
         return const SizedBox.shrink();
@@ -200,6 +258,7 @@ class KeywordSearchPage extends StatelessWidget {
       final totalItems = ctrl.keywordsList.length + (showAllChip ? 1 : 0);
 
       return Container(
+        key: chipsKey,
         height: 40,
         margin: const EdgeInsets.only(bottom: 8),
         child: ListView.separated(

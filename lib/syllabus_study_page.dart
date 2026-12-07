@@ -11,6 +11,7 @@ import 'math_formula.dart';
 import 'modern_study_card.dart';
 import 'page_guide_helper.dart';
 import 'read_mode_page.dart';
+import 'spotlight_tour.dart';
 import 'smart_note_parser.dart';
 import 'study_hub_features.dart';
 import 'study_mode_page.dart';
@@ -971,7 +972,44 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
         .where((c) => _nodeMatchesQueryAndFilter(c, _searchQuery.trim()))
         .toList();
 
-    return PopScope(
+    return SpotlightTourHost(
+      tourKey: 'syllabus_study',
+      keyNames: const ['bookSearch', 'filterPills', 'offlineBtn', 'mockBtn'],
+      stepsBuilder: (_) => const [
+        SpotlightStep(
+          keyName: 'bookSearch',
+          title: '1. Search Chapters & Lessons',
+          description:
+              'Type any topic inside this course book to jump directly to its chapter, notes & questions.',
+          tapHint: 'Search Book!',
+          borderRadius: 16,
+        ),
+        SpotlightStep(
+          keyName: 'filterPills',
+          title: '2. Filter & Build Mini Test',
+          description:
+              'Filter by All / Unread / Notes / Saved, or tap Mini Test to combine 1–5 topics into a custom quiz.',
+          tapHint: 'Filter / Mini Test',
+          borderRadius: 14,
+        ),
+        SpotlightStep(
+          keyName: 'offlineBtn',
+          title: '3. Download Whole Book Offline',
+          description:
+              'Tap this download icon to save lessons & MCQs on your phone for offline reading without internet.',
+          tapHint: 'Save Offline!',
+          borderRadius: 20,
+        ),
+        SpotlightStep(
+          keyName: 'mockBtn',
+          title: '4. Launch Instant Course Mock Test',
+          description:
+              'Tap Mock anytime to practice a full exam scoped strictly to this syllabus hierarchy.',
+          tapHint: 'Start Mock!',
+          borderRadius: 12,
+        ),
+      ],
+      builder: (context, tourKeys, _) => PopScope(
       canPop: !_canStepBack,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _canStepBack) {
@@ -983,7 +1021,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
         body: SafeArea(
           child: Column(
             children: [
-              _buildTopBar(scopeTitle, bookTitle, scopeNode, scopeQCount),
+              _buildTopBar(scopeTitle, bookTitle, scopeNode, scopeQCount, tourKeys),
               Expanded(
                 child: _isLoading
                     ? const Center(
@@ -1026,9 +1064,15 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                                   _buildUnitPathBanner(),
                                 ],
                                 const SizedBox(height: 12),
-                                _buildBookSearchBar(),
+                                KeyedSubtree(
+                                  key: tourKeys['bookSearch'],
+                                  child: _buildBookSearchBar(),
+                                ),
                                 const SizedBox(height: 10),
-                                _buildFilterPills(),
+                                KeyedSubtree(
+                                  key: tourKeys['filterPills'],
+                                  child: _buildFilterPills(),
+                                ),
                                 const SizedBox(height: 12),
                                 const PageGuideBanner(
                                   guide: PageGuides.syllabusStudy,
@@ -1060,6 +1104,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -1068,6 +1113,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     String bookTitle,
     Map<String, dynamic> scopeNode,
     int scopeQCount,
+    Map<String, GlobalKey> tourKeys,
   ) {
     final int doneLeaves = _orderedStudyTopics
         .where((t) => _completedIds.contains(int.tryParse((t['id'] ?? 0).toString()) ?? 0))
@@ -1128,6 +1174,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
           ),
           if (_rawChapters.isNotEmpty && _rootId > 0) ...[
             IconButton(
+              key: tourKeys['offlineBtn'],
               tooltip: _isOfflineSaved ? 'Saved Offline (Tap to Update)' : 'Download Offline Pack',
               onPressed: _isDownloadingOffline ? null : _downloadOfflinePack,
               icon: _isDownloadingOffline
@@ -1152,6 +1199,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
           ),
           if (_rawChapters.isNotEmpty && scopeQCount > 0)
             TextButton.icon(
+              key: tourKeys['mockBtn'],
               onPressed: () => _openTopicStudy(scopeNode, initialTab: 2),
               icon: const Icon(Icons.bolt_rounded, size: 16),
               label: const Text('Mock'),

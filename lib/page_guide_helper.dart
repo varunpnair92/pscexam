@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_theme.dart';
+import 'spotlight_tour.dart';
 
 class PageGuideStep {
   final String title;
@@ -664,6 +665,33 @@ class PageGuideHelper {
                   ),
                 ),
               const SizedBox(height: 8),
+              if (SpotlightTourRegistry.canReplay(guide.pageKey)) ...[
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.primary,
+                      side: const BorderSide(color: AppTheme.primary),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      Future.delayed(const Duration(milliseconds: 220), () {
+                        SpotlightTourRegistry.replay(guide.pageKey);
+                      });
+                    },
+                    icon: const Icon(Icons.touch_app_rounded, size: 18),
+                    label: const Text(
+                      'Show Animated Click Tour',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
               SizedBox(
                 width: double.infinity,
                 height: 46,
