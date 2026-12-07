@@ -1006,73 +1006,120 @@ class AppHomePage extends StatelessWidget {
             );
           }).toList(),
         ),
-        const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
-          child: Row(
-            children: [
-              _smartHubChip(
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: _fixedSmartActionCard(
                 icon: Icons.psychology_rounded,
-                label: 'Weak Revision',
+                title: 'Weak Revision',
+                subtitle: 'Missed Qs & weak spots',
                 color: const Color(0xFFD97706),
                 route: '/weakRevision',
               ),
-              const SizedBox(width: 8),
-              _smartHubChip(
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _fixedSmartActionCard(
                 icon: Icons.rule_folder_rounded,
-                label: 'Statement Quiz',
+                title: 'Statement Quiz',
+                subtitle: 'Statements & chronology',
                 color: const Color(0xFF4F46E5),
                 route: '/statementPractice',
               ),
-              const SizedBox(width: 8),
-              _smartHubChip(
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _fixedSmartActionCard(
                 icon: Icons.local_fire_department_rounded,
-                label: 'Streak & Rank',
+                title: 'Streak & Rank',
+                subtitle: 'Daily XP & leaderboard',
                 color: const Color(0xFFDC2626),
                 route: '/streakLeaderboard',
               ),
-              const SizedBox(width: 8),
-              _smartHubChip(
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _fixedSmartActionCard(
                 icon: Icons.offline_pin_rounded,
-                label: 'Offline Packs',
+                title: 'Offline Packs',
+                subtitle: 'Saved syllabus books',
                 color: _green1,
                 route: '/offlineDownloads',
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
     );
   }
 
-  Widget _smartHubChip({
+  Widget _fixedSmartActionCard({
     required IconData icon,
-    required String label,
+    required String title,
+    required String subtitle,
     required Color color,
     required String route,
   }) {
     return InkWell(
       onTap: () => Get.toNamed(route),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withOpacity(0.28)),
+          color: _surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color.withValues(alpha: 0.32)),
+          boxShadow: [
+            BoxShadow(
+              color: color.withValues(alpha: 0.08),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 17, color: color),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(icon, size: 20, color: color),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: _textDark,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: _textMid,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
