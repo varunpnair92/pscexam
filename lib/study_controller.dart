@@ -391,6 +391,14 @@ class StudyController extends GetxController {
       return;
     }
 
+    if (lowerNav == "todayinhistory" ||
+        lowerNav == "/todayinhistory" ||
+        lowerNav == "today_in_history" ||
+        lowerNav == "/today_in_history") {
+      Get.toNamed("/todayinhistory", arguments: {"title": name});
+      return;
+    }
+
     if (lowerNav == "studymode" || lowerNav == "/studymode") {
       Get.toNamed("/studyMode", arguments: {
         "keyword": lastKeyword,

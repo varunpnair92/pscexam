@@ -36,6 +36,7 @@ import 'read_mode_page.dart';
 import 'quick_check_widget.dart';
 import 'syllabus_study_page.dart';
 import 'study_hub_features.dart';
+import 'today_in_history_page.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'push_notification_service.dart';
 import 'ad_controller.dart';
@@ -209,6 +210,11 @@ class MyApp extends StatelessWidget {
         GetPage(name: '/streakLeaderboard', page: () => const StreakLeaderboardPage()),
         GetPage(name: '/statementPractice', page: () => const StatementPracticePage()),
         GetPage(name: '/offlineDownloads', page: () => const OfflineDownloadsPage()),
+
+        // 📅 TODAY IN HISTORY
+        GetPage(name: '/todayinhistory', page: () => const TodayInHistoryPage()),
+        GetPage(name: '/todayInHistory', page: () => const TodayInHistoryPage()),
+        GetPage(name: '/today_in_history', page: () => const TodayInHistoryPage()),
       ],
     );
   }

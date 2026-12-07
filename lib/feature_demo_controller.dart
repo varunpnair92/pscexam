@@ -132,6 +132,14 @@ class FeatureDemoController extends GetxController {
       return;
     }
 
+    if (nav.toLowerCase() == 'todayinhistory' ||
+        nav.toLowerCase() == '/todayinhistory' ||
+        nav.toLowerCase() == 'today_in_history' ||
+        nav.toLowerCase() == '/today_in_history') {
+      Get.toNamed('/todayinhistory', arguments: {'title': title});
+      return;
+    }
+
     if (nav.isNotEmpty) {
       Get.toNamed('/$nav', arguments: {'keyword': kw, 'title': title, 'endpoint': item.url});
       return;

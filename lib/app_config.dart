@@ -104,4 +104,8 @@ static const String updateQualification = "${baseUrl}update-qualification/";
   static const String studyStreak = "${baseUrl}study-streak/";
   static const String statementPractice = "${baseUrl}study/statement-practice/";
   static const String reportIssue = "${baseUrl}report-issue/";
+
+  // ================= TODAY IN HISTORY =================
+  static const String todayInHistory = "${baseUrl}today-in-history/";
+  static const String todayInHistoryMockTest = "${baseUrl}today-in-history/mock-test/";
 }

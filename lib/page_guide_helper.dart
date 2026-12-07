@@ -299,6 +299,24 @@ class PageGuides {
       ),
     ],
   );
+
+  static const PageGuideConfig todayInHistory = PageGuideConfig(
+    pageKey: 'today_in_history',
+    title: 'How Today in History Works',
+    subtitle: 'Revise historical events for the configured day in chronological timeline order.',
+    steps: [
+      PageGuideStep(
+        title: '1. Tap Any Event on the Timeline',
+        detail: 'Events are arranged chronologically from BC to modern years. Tap any event to expand full notes & key points.',
+        icon: Icons.timeline_rounded,
+      ),
+      PageGuideStep(
+        title: '2. Attend Instant Mock Test',
+        detail: 'Tap "Attend Mock Test" at the top to test yourself on today\'s historical events.',
+        icon: Icons.bolt_rounded,
+      ),
+    ],
+  );
 }
 
 /// Inline dismissible "How to Use" card: expands automatically on a user's first visit
