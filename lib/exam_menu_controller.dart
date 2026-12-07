@@ -156,7 +156,17 @@ class ExamMenuController extends GetxController {
         nav.toLowerCase() == '/todayinhistory' ||
         nav.toLowerCase() == 'today_in_history' ||
         nav.toLowerCase() == '/today_in_history') {
-      Get.toNamed('/todayinhistory', arguments: {'title': name});
+      List<String> keywords = [];
+      if (item["keywords"] != null) {
+        keywords = List<String>.from(item["keywords"]);
+      } else if (item["keyword"] != null) {
+        keywords = [item["keyword"].toString()];
+      }
+      Get.toNamed('/todayinhistory', arguments: {
+        'title': name,
+        'keywords': keywords,
+        if (keywords.isNotEmpty) 'keyword': keywords.last,
+      });
       return;
     }
 

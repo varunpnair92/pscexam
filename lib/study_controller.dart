@@ -395,7 +395,11 @@ class StudyController extends GetxController {
         lowerNav == "/todayinhistory" ||
         lowerNav == "today_in_history" ||
         lowerNav == "/today_in_history") {
-      Get.toNamed("/todayinhistory", arguments: {"title": name});
+      Get.toNamed("/todayinhistory", arguments: {
+        "keyword": lastKeyword,
+        "keywords": kws.isNotEmpty ? List<String>.from(kws) : [lastKeyword],
+        "title": name,
+      });
       return;
     }
 

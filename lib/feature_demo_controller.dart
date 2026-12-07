@@ -136,7 +136,11 @@ class FeatureDemoController extends GetxController {
         nav.toLowerCase() == '/todayinhistory' ||
         nav.toLowerCase() == 'today_in_history' ||
         nav.toLowerCase() == '/today_in_history') {
-      Get.toNamed('/todayinhistory', arguments: {'title': title});
+      Get.toNamed('/todayinhistory', arguments: {
+        'title': title,
+        'keyword': kw,
+        'keywords': item.keywords,
+      });
       return;
     }
 

@@ -20,10 +20,10 @@ class TodayInHistoryPage extends StatefulWidget {
 class _TodayInHistoryPageState extends State<TodayInHistoryPage> {
   bool _loading = true;
   bool _loadingMock = false;
-  bool _enabled = true;
   String _error = '';
   String _activeTitle = 'Today in History';
   String _activeKeyword = '';
+  List<String> _passedKeywords = [];
   int? _activeKid;
   int _mockCount = 0;
   List<Map<String, dynamic>> _events = [];
@@ -37,8 +37,16 @@ class _TodayInHistoryPageState extends State<TodayInHistoryPage> {
       final t = (args['title'] ?? '').toString().trim();
       final k = (args['keyword'] ?? '').toString().trim();
       if (t.isNotEmpty) _activeTitle = t;
-      if (k.isNotEmpty) _activeKeyword = k;
-      _activeKid = int.tryParse((args['kid'] ?? args['id'] ?? '').toString());
+      if (args['keywords'] is List) {
+        _passedKeywords = (args['keywords'] as List)
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+      }
+      _activeKeyword = k.isNotEmpty
+          ? k
+          : (_passedKeywords.isNotEmpty ? _passedKeywords.last : t);
+      _activeKid = int.tryParse((args['kid'] ?? '').toString());
     }
     _fetchData();
   }
@@ -55,6 +63,12 @@ class _TodayInHistoryPageState extends State<TodayInHistoryPage> {
       }
       if (_activeKeyword.isNotEmpty) {
         qp['keyword'] = _activeKeyword;
+      }
+      if (_passedKeywords.isNotEmpty) {
+        qp['keywords'] = _passedKeywords.join(',');
+      }
+      if (_activeTitle.isNotEmpty) {
+        qp['title'] = _activeTitle;
       }
       if (forceRefresh) {
         qp['refresh'] = '1';
@@ -73,7 +87,6 @@ class _TodayInHistoryPageState extends State<TodayInHistoryPage> {
         if (decoded is Map<String, dynamic>) {
           final rawEvents = decoded['events'] is List ? decoded['events'] as List : [];
           setState(() {
-            _enabled = decoded['enabled'] != false;
             final srvTitle = (decoded['title'] ?? '').toString().trim();
             final srvKw = (decoded['keyword'] ?? '').toString().trim();
             if (srvKw.isNotEmpty) _activeKeyword = srvKw;
@@ -114,6 +127,12 @@ class _TodayInHistoryPageState extends State<TodayInHistoryPage> {
       }
       if (_activeKeyword.isNotEmpty) {
         qp['keyword'] = _activeKeyword;
+      }
+      if (_passedKeywords.isNotEmpty) {
+        qp['keywords'] = _passedKeywords.join(',');
+      }
+      if (_activeTitle.isNotEmpty) {
+        qp['title'] = _activeTitle;
       }
       final uri = Uri.parse(AppConfig.todayInHistoryMockTest).replace(queryParameters: qp);
       final res = await AppHttpClient.get(
@@ -233,11 +252,9 @@ class _TodayInHistoryPageState extends State<TodayInHistoryPage> {
                       )
                     : _error.isNotEmpty
                         ? _buildErrorState()
-                        : !_enabled
-                            ? _buildDisabledState()
-                            : _events.isEmpty
-                                ? _buildEmptyState()
-                                : RefreshIndicator(
+                        : _events.isEmpty
+                            ? _buildEmptyState()
+                            : RefreshIndicator(
                                     color: AppTheme.primary,
                                     onRefresh: () => _fetchData(forceRefresh: true),
                                     child: ListView(
@@ -618,35 +635,6 @@ class _TodayInHistoryPageState extends State<TodayInHistoryPage> {
     );
   }
 
-  Widget _buildDisabledState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.event_busy_rounded, size: 60, color: Colors.grey.shade400),
-            const SizedBox(height: 14),
-            const Text(
-              'Today in History is Disabled',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.textDark,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Enable Today in History from the Admin Dashboard and pick a date keyword (e.g. ഡിസംബർ 7).',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 13.5),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildEmptyState() {
     return Center(
       child: Padding(
@@ -666,7 +654,7 @@ class _TodayInHistoryPageState extends State<TodayInHistoryPage> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Add child events under your selected day keyword in the Dashboard Today in History Manager.',
+              'Make sure the node keyword (e.g. ഡിസംബർ 7) has child events & notes in the database.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.grey.shade600, fontSize: 13.5),
             ),
