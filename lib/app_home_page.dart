@@ -1006,7 +1006,78 @@ class AppHomePage extends StatelessWidget {
             );
           }).toList(),
         ),
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(
+            children: [
+              _smartHubChip(
+                icon: Icons.psychology_rounded,
+                label: 'Weak Revision',
+                color: const Color(0xFFD97706),
+                route: '/weakRevision',
+              ),
+              const SizedBox(width: 8),
+              _smartHubChip(
+                icon: Icons.rule_folder_rounded,
+                label: 'Statement Quiz',
+                color: const Color(0xFF4F46E5),
+                route: '/statementPractice',
+              ),
+              const SizedBox(width: 8),
+              _smartHubChip(
+                icon: Icons.local_fire_department_rounded,
+                label: 'Streak & Rank',
+                color: const Color(0xFFDC2626),
+                route: '/streakLeaderboard',
+              ),
+              const SizedBox(width: 8),
+              _smartHubChip(
+                icon: Icons.offline_pin_rounded,
+                label: 'Offline Packs',
+                color: _green1,
+                route: '/offlineDownloads',
+              ),
+            ],
+          ),
+        ),
       ],
+    );
+  }
+
+  Widget _smartHubChip({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required String route,
+  }) {
+    return InkWell(
+      onTap: () => Get.toNamed(route),
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withOpacity(0.28)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 17, color: color),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

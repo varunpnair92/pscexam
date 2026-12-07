@@ -35,6 +35,7 @@ import 'study_mode_page.dart';
 import 'read_mode_page.dart';
 import 'quick_check_widget.dart';
 import 'syllabus_study_page.dart';
+import 'study_hub_features.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'push_notification_service.dart';
 import 'ad_controller.dart';
@@ -202,6 +203,12 @@ class MyApp extends StatelessWidget {
         // 📖 COURSE-WISE SYLLABUS STUDY BOOK
         GetPage(name: '/syllabusstudy', page: () => const SyllabusStudyPage()),
         GetPage(name: '/syllabusStudy', page: () => const SyllabusStudyPage()),
+
+        // 🎯 SMART REVISION, STREAKS, STATEMENT QUIZ & OFFLINE PACKS
+        GetPage(name: '/weakRevision', page: () => const WeakTopicsRevisionPage()),
+        GetPage(name: '/streakLeaderboard', page: () => const StreakLeaderboardPage()),
+        GetPage(name: '/statementPractice', page: () => const StatementPracticePage()),
+        GetPage(name: '/offlineDownloads', page: () => const OfflineDownloadsPage()),
       ],
     );
   }

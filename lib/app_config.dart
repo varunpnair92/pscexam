@@ -96,4 +96,12 @@ static const String updateQualification = "${baseUrl}update-qualification/";
   // ================= SYLLABUS STUDY (BOOK VIEW) =================
   static const String syllabusStudy = "${baseUrl}syllabus-study/";
   static const String syllabusStudyTopic = "${baseUrl}syllabus-study/topic/";
+  static const String syllabusMiniTest = "${baseUrl}syllabus-study/mini-test/";
+  static const String syllabusOfflinePack = "${baseUrl}syllabus-study/offline-pack/";
+
+  // ================= REVISION, STREAKS, STATEMENT QUIZ & REPORTING =================
+  static const String weakTopicsRevision = "${baseUrl}revision/weak-topics/";
+  static const String studyStreak = "${baseUrl}study-streak/";
+  static const String statementPractice = "${baseUrl}study/statement-practice/";
+  static const String reportIssue = "${baseUrl}report-issue/";
 }

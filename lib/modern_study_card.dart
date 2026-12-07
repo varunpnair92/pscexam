@@ -3,6 +3,7 @@ import 'auth_controller.dart';
 import 'math_formula.dart';
 import 'smart_explanation_card.dart';
 import 'study_mode_page.dart';
+import 'syllabus_offline_store.dart';
 
 class ModernStudyCard extends StatefulWidget {
   final Map<String, dynamic> q;
@@ -62,6 +63,22 @@ class _ModernStudyCardState extends State<ModernStudyCard> {
                       height: 1.4,
                     ),
                   ),
+                ),
+                IconButton(
+                  tooltip: 'Report Question Issue',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  icon: Icon(Icons.flag_outlined, size: 17, color: Colors.grey.shade400),
+                  onPressed: () {
+                    final qid = int.tryParse((widget.q['id'] ?? 0).toString()) ?? 0;
+                    ContentReportSheet.show(
+                      context,
+                      targetType: 'question',
+                      targetId: qid,
+                      topicName: (widget.q['master_keyword'] ?? widget.q['category'] ?? '').toString(),
+                    );
+                  },
                 ),
               ],
             ),

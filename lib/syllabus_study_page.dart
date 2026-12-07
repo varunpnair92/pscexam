@@ -11,7 +11,9 @@ import 'math_formula.dart';
 import 'modern_study_card.dart';
 import 'read_mode_page.dart';
 import 'smart_note_parser.dart';
+import 'study_hub_features.dart';
 import 'study_mode_page.dart';
+import 'syllabus_offline_store.dart';
 
 /// Local persistence for per-course progress, bookmarks, last-opened topic, and reading prefs.
 class _SyllabusProgressStore {
@@ -201,6 +203,8 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
   String _requestedTitle = 'Syllabus Book';
   String _requestedKeyword = '';
   int? _requestedKid;
+  bool _isOfflineSaved = false;
+  bool _isDownloadingOffline = false;
 
   @override
   void initState() {
@@ -413,11 +417,13 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     final done = await _SyllabusProgressStore.getCompleted(rid);
     final bms = await _SyllabusProgressStore.getBookmarks(rid);
     final last = await _SyllabusProgressStore.getLastOpened(rid);
+    final savedOffline = await SyllabusOfflineStore.hasPack(rid);
     if (mounted) {
       setState(() {
         _completedIds = done;
         _bookmarkedIds = bms;
         _lastOpened = last;
+        _isOfflineSaved = savedOffline;
       });
     }
   }
@@ -486,6 +492,247 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
       out.add(node);
     }
     return out;
+  }
+
+  Future<void> _downloadOfflinePack() async {
+    if (_isDownloadingOffline || _rootId <= 0) return;
+    setState(() => _isDownloadingOffline = true);
+    try {
+      final uri = Uri.parse(AppConfig.syllabusOfflinePack).replace(
+        queryParameters: {
+          'kid': _rootId.toString(),
+          if (_requestedKeyword.isNotEmpty) 'keyword': _requestedKeyword,
+        },
+      );
+      final res = await AppHttpClient.get(
+        uri,
+        timeout: const Duration(seconds: 45),
+        forceRefresh: true,
+      );
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+        if (decoded is Map<String, dynamic> && decoded['status'] == 'success') {
+          await SyllabusOfflineStore.savePack(_rootId, decoded);
+          if (mounted) {
+            setState(() {
+              _isOfflineSaved = true;
+              _isDownloadingOffline = false;
+            });
+            Get.snackbar(
+              'Saved Offline ✓',
+              '${decoded['topics_count'] ?? 0} lessons downloaded for offline study!',
+              snackPosition: SnackPosition.BOTTOM,
+            );
+          }
+          return;
+        }
+      }
+      if (mounted) setState(() => _isDownloadingOffline = false);
+      Get.snackbar('Download Failed', 'Could not prepare offline pack (${res.statusCode}).');
+    } catch (_) {
+      if (mounted) setState(() => _isDownloadingOffline = false);
+      Get.snackbar('Download Error', 'Check your connection and try again.');
+    }
+  }
+
+  void _openMiniTestBuilderSheet() {
+    final candidates = _orderedStudyTopics.isNotEmpty ? _orderedStudyTopics : _displayChapters;
+    if (candidates.isEmpty) {
+      Get.snackbar('Mini Test', 'No topics available to build a test.');
+      return;
+    }
+
+    final Set<int> selectedIds = candidates
+        .take(3)
+        .map((c) => int.tryParse((c['id'] ?? 0).toString()) ?? 0)
+        .where((id) => id > 0)
+        .toSet();
+    int questionLimit = 20;
+    bool starting = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: 0.72,
+              minChildSize: 0.45,
+              maxChildSize: 0.92,
+              builder: (ctx, scrollCtrl) {
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade300,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          const Icon(Icons.quiz_rounded, color: _green1, size: 22),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'Custom Chapter Mini Test',
+                              style: TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w800,
+                                color: _inkDark,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              setModalState(() {
+                                if (selectedIds.length == candidates.length) {
+                                  selectedIds.clear();
+                                } else {
+                                  for (final c in candidates) {
+                                    final id = int.tryParse((c['id'] ?? 0).toString()) ?? 0;
+                                    if (id > 0) selectedIds.add(id);
+                                  }
+                                }
+                              });
+                            },
+                            child: Text(
+                              selectedIds.length == candidates.length ? 'Clear All' : 'Select All',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Text('Questions:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                          const SizedBox(width: 8),
+                          for (final cnt in [10, 20, 30, 50])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text('$cnt'),
+                                selected: questionLimit == cnt,
+                                onSelected: (_) => setModalState(() => questionLimit = cnt),
+                                selectedColor: _green1.withValues(alpha: 0.16),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: ListView.builder(
+                          controller: scrollCtrl,
+                          itemCount: candidates.length,
+                          itemBuilder: (_, i) {
+                            final item = candidates[i];
+                            final int tid = int.tryParse((item['id'] ?? 0).toString()) ?? 0;
+                            final String title = (item['keyword'] ?? '').toString();
+                            final int qCnt = _subtreeQuestionCount(item);
+                            final bool checked = selectedIds.contains(tid);
+                            return CheckboxListTile(
+                              value: checked,
+                              activeColor: _green1,
+                              dense: true,
+                              title: Text(
+                                title,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                              ),
+                              subtitle: qCnt > 0 ? Text('$qCnt scoped questions') : null,
+                              onChanged: (v) {
+                                setModalState(() {
+                                  if (v == true && tid > 0) {
+                                    selectedIds.add(tid);
+                                  } else {
+                                    selectedIds.remove(tid);
+                                  }
+                                });
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _green1,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          icon: starting
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                )
+                              : const Icon(Icons.rocket_launch_rounded, size: 18),
+                          label: Text(
+                            starting
+                                ? 'Preparing Test...'
+                                : 'Start Mini Test (${selectedIds.length} Topics)',
+                          ),
+                          onPressed: (starting || selectedIds.isEmpty)
+                              ? null
+                              : () async {
+                                  setModalState(() => starting = true);
+                                  try {
+                                    final res = await AppHttpClient.postJson(
+                                      Uri.parse(AppConfig.syllabusMiniTest),
+                                      body: {
+                                        'root_kid': _rootId,
+                                        'root_keyword': (_root['keyword'] ?? _requestedKeyword).toString(),
+                                        'topic_kids': selectedIds.toList(),
+                                        'limit': questionLimit,
+                                      },
+                                    );
+                                    if (res.statusCode == 200) {
+                                      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+                                      final qs = (decoded['questions'] as List?) ?? [];
+                                      if (qs.isEmpty) {
+                                        if (ctx.mounted) setModalState(() => starting = false);
+                                        Get.snackbar('No Questions', 'Selected topics have no mapped MCQs.');
+                                        return;
+                                      }
+                                      if (ctx.mounted) Navigator.pop(ctx);
+                                      StudyStreakHelper.recordActivity(
+                                        'mini_test',
+                                        points: 15,
+                                        course: (_root['keyword'] ?? _requestedKeyword).toString(),
+                                      );
+                                      Get.toNamed('/studyExam', arguments: qs);
+                                      return;
+                                    }
+                                  } catch (_) {}
+                                  if (ctx.mounted) setModalState(() => starting = false);
+                                  Get.snackbar('Error', 'Unable to start mini test right now.');
+                                },
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
   }
 
   void _applyBookPayload(Map<String, dynamic> decoded) {
@@ -586,6 +833,18 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
         });
       }
     } catch (_) {
+      final offlineBook = (_requestedKid != null && _requestedKid! > 0)
+          ? await SyllabusOfflineStore.getBook(_requestedKid!)
+          : await SyllabusOfflineStore.getBookByKeyword(_requestedKeyword);
+      if (offlineBook != null) {
+        _SyllabusResponseMemoryCache.putBook(cacheKey, offlineBook);
+        if (mounted) {
+          _errorMessage = '';
+          _applyBookPayload(offlineBook);
+          await _loadLocalProgress();
+        }
+        return;
+      }
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -862,6 +1121,25 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
               ],
             ),
           ),
+          if (_rawChapters.isNotEmpty && _rootId > 0) ...[
+            IconButton(
+              tooltip: _isOfflineSaved ? 'Saved Offline (Tap to Update)' : 'Download Offline Pack',
+              onPressed: _isDownloadingOffline ? null : _downloadOfflinePack,
+              icon: _isDownloadingOffline
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: _green1),
+                    )
+                  : Icon(
+                      _isOfflineSaved
+                          ? Icons.offline_pin_rounded
+                          : Icons.download_for_offline_outlined,
+                      color: _isOfflineSaved ? _green1 : _inkMid,
+                      size: 21,
+                    ),
+            ),
+          ],
           if (_rawChapters.isNotEmpty && scopeQCount > 0)
             TextButton.icon(
               onPressed: () => _openTopicStudy(scopeNode, initialTab: 2),
@@ -1524,7 +1802,27 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
           child: Container(height: 1, color: Colors.black.withValues(alpha: 0.08)),
         ),
         const SizedBox(width: 8),
-        if (_hasAnyExpandable)
+        if (_hasAnyExpandable) ...[
+          InkWell(
+            onTap: _openMiniTestBuilderSheet,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEEF2FF),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Text(
+                '📝 Mini Test',
+                style: TextStyle(
+                  color: Color(0xFF4F46E5),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
           InkWell(
             onTap: _toggleExpandAll,
             borderRadius: BorderRadius.circular(8),
@@ -1539,8 +1837,28 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                 ),
               ),
             ),
-          )
-        else
+          ),
+        ] else ...[
+          InkWell(
+            onTap: _openMiniTestBuilderSheet,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEEF2FF),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Text(
+                '📝 Mini Test',
+                style: TextStyle(
+                  color: Color(0xFF4F46E5),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
           Text(
             countLabel,
             style: const TextStyle(
@@ -1549,6 +1867,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
               fontWeight: FontWeight.w600,
             ),
           ),
+        ],
       ],
     );
   }
@@ -2727,6 +3046,20 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
         });
       }
     } catch (_) {
+      final offlineTopic = await SyllabusOfflineStore.getTopic(widget.rootId, _currentTopicId);
+      if (offlineTopic != null) {
+        _SyllabusResponseMemoryCache.putTopic(widget.rootId, _currentTopicId, offlineTopic);
+        if (mounted) {
+          _errorMessage = '';
+          _applyTopicPayload(offlineTopic);
+          await _SyllabusProgressStore.setLastOpened(
+            widget.rootId,
+            _currentTopicId,
+            _keyword,
+          );
+        }
+        return;
+      }
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -2778,6 +3111,9 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
   Future<void> _toggleDone() async {
     final updated = await _SyllabusProgressStore.toggleCompleted(widget.rootId, _currentTopicId);
     if (mounted) setState(() => _completedIds = updated);
+    if (updated.contains(_currentTopicId)) {
+      StudyStreakHelper.recordActivity('topic_done', points: 10, course: widget.bookTitle);
+    }
   }
 
   Future<void> _toggleBookmark() async {
@@ -3260,6 +3596,18 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
               icon: const Icon(Icons.text_fields_rounded, color: AppTheme.primary, size: 21),
               onPressed: _openReaderSettingsSheet,
             ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Report Correction',
+              icon: const Icon(Icons.flag_outlined, color: AppTheme.textMid, size: 20),
+              onPressed: () => ContentReportSheet.show(
+                context,
+                targetType: 'note',
+                targetId: _currentTopicId,
+                topicName: topic,
+                rootKeyword: widget.bookTitle,
+              ),
+            ),
           ],
         ),
       ),
@@ -3531,7 +3879,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
     );
   }
 
-  Widget _buildQuickActionRow(String topicName) {
+  Widget _buildQuickActionRow(String topicName, List<Map<String, String>> recallCards) {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       child: Row(
@@ -3544,7 +3892,7 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
               onTap: () => _launchReadMode(topicName),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           Expanded(
             child: _quickActionPill(
               icon: Icons.auto_stories_rounded,
@@ -3553,14 +3901,32 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
               onTap: () => _launchStudyMode(topicName),
             ),
           ),
+          if (recallCards.isNotEmpty) ...[
+            const SizedBox(width: 6),
+            Expanded(
+              child: _quickActionPill(
+                icon: Icons.style_rounded,
+                label: 'Cards (${recallCards.length})',
+                color: const Color(0xFFD97706),
+                onTap: () => SyllabusFlashcardDeckSheet.open(
+                  context,
+                  topicTitle: topicName,
+                  cards: recallCards,
+                ),
+              ),
+            ),
+          ],
           if (_questions.isNotEmpty) ...[
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Expanded(
               child: _quickActionPill(
                 icon: Icons.bolt_rounded,
                 label: 'Quiz (${_questions.length})',
                 color: const Color(0xFF7C3AED),
-                onTap: () => Get.toNamed('/studyExam', arguments: _questions.toList()),
+                onTap: () {
+                  StudyStreakHelper.recordActivity('topic_quiz', points: 10, course: widget.bookTitle);
+                  Get.toNamed('/studyExam', arguments: _questions.toList());
+                },
               ),
             ),
           ],
@@ -3767,19 +4133,32 @@ class _SyllabusTopicStudyPageState extends State<SyllabusTopicStudyPage>
       apiPointByPoint: _pointByPoint,
     );
 
+    final List<String> linkableTopics = <String>{
+      for (final c in _children)
+        if ((c['keyword'] ?? '').toString().trim().isNotEmpty)
+          (c['keyword'] ?? '').toString().trim(),
+      for (final d in _descendants)
+        if ((d['keyword'] ?? '').toString().trim().isNotEmpty)
+          (d['keyword'] ?? '').toString().trim(),
+      for (final t in widget.orderedTopics)
+        if ((t['keyword'] ?? '').toString().trim().isNotEmpty)
+          (t['keyword'] ?? '').toString().trim(),
+    }.where((kw) => kw.toLowerCase() != topicName.trim().toLowerCase()).toList();
+
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildQuickActionRow(topicName),
+          _buildQuickActionRow(topicName, parsed.recallCards),
           MediaQuery(
             data: media.copyWith(textScaler: TextScaler.linear(_textScale)),
             child: _SyllabusStructuredNoteView(
               topicTitle: topicName,
               parsed: parsed,
               accent: AppTheme.primary,
+              linkableTopics: linkableTopics,
               onKeywordTap: _openChildOrStudyMode,
             ),
           ),
@@ -3973,12 +4352,14 @@ class _SyllabusStructuredNoteView extends StatefulWidget {
   final String topicTitle;
   final SmartParsedStudyNote parsed;
   final Color accent;
+  final List<String> linkableTopics;
   final ValueChanged<String>? onKeywordTap;
 
   const _SyllabusStructuredNoteView({
     required this.topicTitle,
     required this.parsed,
     required this.accent,
+    this.linkableTopics = const [],
     this.onKeywordTap,
   });
 
@@ -4089,7 +4470,8 @@ class _SyllabusStructuredNoteViewState
           const SizedBox(height: 12),
         ],
 
-        // 3. Point-by-Point Study Guide Header + Section Filter (only if 2+ sections)
+        _buildCrossLinksStrip(),
+
         if (sections.isNotEmpty) ...[
           Row(
             children: [
@@ -4733,6 +5115,121 @@ class _SyllabusStructuredNoteViewState
           fontSize: 11,
           fontWeight: FontWeight.w800,
         ),
+      ),
+    );
+  }
+
+  Widget _buildCrossLinksStrip() {
+    final StringBuffer allBuf = StringBuffer();
+    for (final p in widget.parsed.overviewPoints) {
+      allBuf.write(' ');
+      allBuf.write(p);
+    }
+    for (final h in widget.parsed.keyHighlights) {
+      allBuf.write(' ');
+      allBuf.write(h.rawText);
+    }
+    for (final s in widget.parsed.sections) {
+      for (final g in s.groups) {
+        if (g.singleItem != null) {
+          allBuf.write(' ');
+          allBuf.write(g.singleItem!.rawText);
+        }
+        for (final it in g.items) {
+          allBuf.write(' ');
+          allBuf.write(it.rawText);
+        }
+      }
+    }
+    final String combined = allBuf.toString();
+    final String lower = combined.toLowerCase();
+
+    final List<String> matchedTopics = [];
+    for (final kw in widget.linkableTopics) {
+      final clean = kw.trim();
+      if (clean.length >= 3 && lower.contains(clean.toLowerCase())) {
+        matchedTopics.add(clean);
+        if (matchedTopics.length >= 8) break;
+      }
+    }
+
+    final List<String> matchedYears = RegExp(r'\b(1[7-9]\d{2}|20[0-2]\d)\b')
+        .allMatches(combined)
+        .map((m) => m.group(1)!)
+        .toSet()
+        .take(6)
+        .toList()
+      ..sort();
+
+    if (matchedTopics.isEmpty && matchedYears.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.teal.withValues(alpha: 0.22)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.link_rounded, size: 15, color: Color(0xFF0D9488)),
+              SizedBox(width: 6),
+              Text(
+                'RELATED TOPICS & TIMELINE YEARS',
+                style: TextStyle(
+                  color: Color(0xFF0D9488),
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.4,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final kw in matchedTopics)
+                ActionChip(
+                  avatar: const Icon(Icons.menu_book_rounded, size: 14, color: Color(0xFF0D9488)),
+                  label: Text(
+                    kw,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: _inkDark,
+                    ),
+                  ),
+                  backgroundColor: const Color(0xFFF0FDFA),
+                  side: BorderSide(color: Colors.teal.withValues(alpha: 0.3)),
+                  onPressed: widget.onKeywordTap != null ? () => widget.onKeywordTap!(kw) : null,
+                ),
+              for (final yr in matchedYears)
+                ActionChip(
+                  avatar: const Icon(Icons.timeline_rounded, size: 14, color: Color(0xFF6D28D9)),
+                  label: Text(
+                    yr,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF4C1D95),
+                    ),
+                  ),
+                  backgroundColor: const Color(0xFFF5F3FF),
+                  side: const BorderSide(color: Color(0xFFDDD6FE)),
+                  onPressed: () => Get.toNamed('/timeline', arguments: {'keyword': widget.topicTitle}),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
