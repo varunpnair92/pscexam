@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'api_client.dart';
@@ -52,7 +51,7 @@ class ExamBattleController extends GetxController {
         forceRefresh: true,
       );
       if (res.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(res.bodyBytes));
+        final data = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
         if (data is Map && data['status'] == 'success') {
           final bList = (data['battles'] as List? ?? [])
               .map((e) => BattleExamItem.fromJson(Map<String, dynamic>.from(e)))

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'api_client.dart';
@@ -42,7 +41,7 @@ class NavigationSlideController extends GetxController {
         ttl: const Duration(minutes: 5),
       );
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
+        final data = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
         items.assignAll(data is List ? data : [data]);
       }
     } catch (e) {
@@ -209,7 +208,9 @@ class NavigationSlideController extends GetxController {
         ttl: const Duration(minutes: 5),
       );
       if (res.statusCode == 200) {
-        final Map<String, dynamic> data = jsonDecode(res.body);
+        final Map<String, dynamic> data = Map<String, dynamic>.from(
+          await AppHttpClient.decodeJsonAsync(res.bodyBytes) as Map,
+        );
         final exam = Exam(
           id: examId,
           category: data["category"]?.toString() ?? item["category"]?.toString() ?? "Exam",

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'api_client.dart';
@@ -89,12 +88,7 @@ class SearchParentNavigationController extends GetxController {
       );
 
       if (res.statusCode == 200) {
-        dynamic data;
-        try {
-          data = jsonDecode(utf8.decode(res.bodyBytes));
-        } catch (_) {
-          data = jsonDecode(res.body);
-        }
+        final data = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
 
         List childrenList = [];
         if (data is Map) {

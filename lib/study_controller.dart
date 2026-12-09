@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:get/get.dart';
 import 'api_client.dart';
 import 'auth_controller.dart';
@@ -626,7 +625,7 @@ class StudyController extends GetxController {
     );
 
     if (res.statusCode == 200) {
-      questions.value = jsonDecode(utf8.decode(res.bodyBytes));
+      questions.value = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
     }
   }
 
@@ -671,7 +670,7 @@ class StudyController extends GetxController {
           timeout: const Duration(seconds: 8),
         );
         if (sumRes.statusCode == 200) {
-          final sumData = jsonDecode(utf8.decode(sumRes.bodyBytes));
+          final sumData = await AppHttpClient.decodeJsonAsync(sumRes.bodyBytes);
           if (sumData is Map) {
             final d = cleanText((sumData['description'] ?? '').toString());
             if (d.isNotEmpty && d.toLowerCase() != 'null') {
@@ -704,7 +703,7 @@ class StudyController extends GetxController {
           ttl: const Duration(minutes: 15),
         );
         if (res.statusCode == 200) {
-          final data = jsonDecode(utf8.decode(res.bodyBytes));
+          final data = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
           final rawDesc = (data["note"] ?? data["notes"] ?? data["description"] ?? "").toString();
           final cleaned = cleanText(rawDesc);
           if (cleaned.isNotEmpty && cleaned.toLowerCase() != 'null') {

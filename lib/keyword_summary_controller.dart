@@ -86,7 +86,7 @@ class KeywordSummaryController extends GetxController {
       );
 
       if (res.statusCode == 200) {
-        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+        final decoded = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
         if (decoded is Map && !decoded.containsKey('error')) {
           _inMemorySummaryCache[cacheKey] = decoded;
         }

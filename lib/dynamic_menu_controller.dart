@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'api_client.dart';
@@ -52,7 +51,7 @@ class DynamicMenuController extends GetxController {
         Uri.parse(fullUrl),
         ttl: const Duration(minutes: 5),
       );
-      final data = jsonDecode(res.body);
+      final data = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
       
       if (data is List) {
         items.value = HomeController.sortByAppOrder(data);
@@ -415,7 +414,9 @@ class DynamicMenuController extends GetxController {
         ttl: const Duration(minutes: 5),
       );
       if (res.statusCode == 200) {
-        final Map<String, dynamic> data = jsonDecode(res.body);
+        final Map<String, dynamic> data = Map<String, dynamic>.from(
+          await AppHttpClient.decodeJsonAsync(res.bodyBytes) as Map,
+        );
         final exam = Exam(
           id: examId,
           category: data["category"]?.toString() ?? item["category"]?.toString() ?? "Exam",

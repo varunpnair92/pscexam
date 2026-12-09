@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'api_client.dart';
@@ -68,7 +67,7 @@ class TimelineController extends GetxController {
       );
 
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
+        final data = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
         List<TimelineYear> parsed = [];
 
         if (data is List) {

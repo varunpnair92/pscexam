@@ -90,7 +90,9 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
       );
 
       if (res.statusCode == 200) {
-        final Map<String, dynamic> data = json.decode(res.body);
+        final Map<String, dynamic> data = Map<String, dynamic>.from(
+          await AppHttpClient.decodeJsonAsync(res.bodyBytes) as Map,
+        );
 
         if (data['questions'] != null && data['questions'] is List) {
           questions.value = List<Question>.from(
@@ -169,7 +171,9 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
       );
 
       if (res.statusCode == 200) {
-        final Map<String, dynamic> data = json.decode(res.body);
+        final Map<String, dynamic> data = Map<String, dynamic>.from(
+          await AppHttpClient.decodeJsonAsync(res.bodyBytes) as Map,
+        );
 
         if (data['questions'] != null && data['questions'] is List) {
           questions.value = List<Question>.from(
@@ -537,7 +541,7 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
 
   Future<void> saveProgress() async {
     if (isLocalExam || isBattle.value) return;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppHttpClient.getPrefs();
 
     prefs.setInt("exam_${examId}_current", current.value);
 
@@ -558,10 +562,11 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
     prefs.setString("exam_${examId}_categoryTimeTaken", jsonEncode(categoryTimeTaken));
 
     // 🔥 Track last exam ID & name for global resume
+    final prevLastExamId = prefs.getString('last_exam_id');
     prefs.setString('last_exam_id', examId.toString());
     prefs.setString('last_exam_name', examTitle.value);
 
-    if (Get.isRegistered<HomeController>()) {
+    if (prevLastExamId != examId.toString() && Get.isRegistered<HomeController>()) {
       Get.find<HomeController>().loadLocalStats();
     }
   }

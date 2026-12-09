@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:get/get.dart';
 import 'api_client.dart';
 import 'app_config.dart';
@@ -32,7 +31,7 @@ class ParentNavigationController extends GetxController {
       );
       
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
+        final data = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
         if (data is Map && data["children"] != null) {
           final List childrenList = data["children"];
           List<ParentNavigationNode> newNodes = [];
