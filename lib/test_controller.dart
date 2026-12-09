@@ -64,15 +64,29 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
 
   // ================= LOAD QUESTIONS (NEW EXAM) =================
 
-  Future<void> loadQuestions(int id, {String? title}) async {
+  Future<bool> loadQuestions(
+    int id, {
+    String? title,
+    bool forceRefresh = false,
+    bool isPractice = false,
+  }) async {
     resetController(); // 🔥 CLEAR OLD STATE IMMEDIATELY
     examId = id;
     if (title != null) examTitle.value = title;
 
     try {
+      final query = <String>[
+        if (userId > 0) "userid=$userId",
+        if (isPractice) "practice=1",
+      ].join("&");
+      final url = query.isNotEmpty
+          ? "${AppConfig.testExam}$examId/?$query"
+          : "${AppConfig.testExam}$examId/";
+
       final res = await AppHttpClient.get(
-        Uri.parse("${AppConfig.testExam}$examId/"),
-        ttl: const Duration(minutes: 5),
+        Uri.parse(url),
+        ttl: forceRefresh ? null : const Duration(minutes: 5),
+        forceRefresh: forceRefresh,
       );
 
       if (res.statusCode == 200) {
@@ -93,15 +107,24 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
         // Save total count
         final prefs = await SharedPreferences.getInstance();
         prefs.setInt("exam_${id}_total", questions.length);
+        remainingSeconds.value = 0;
+        startTimer();
+        return questions.isNotEmpty;
       } else {
-        Get.snackbar("Error", "Failed to load exam data (Status: ${res.statusCode})");
+        String errMsg = "Failed to load exam data (Status: ${res.statusCode})";
+        try {
+          final parsed = json.decode(res.body);
+          if (parsed is Map && parsed['error'] != null) {
+            errMsg = parsed['error'].toString();
+          }
+        } catch (_) {}
+        Get.snackbar("Unavailable", errMsg, snackPosition: SnackPosition.BOTTOM);
+        return false;
       }
     } catch (e) {
-      Get.snackbar("Error", "Check your internet connection");
+      Get.snackbar("Error", "Check your internet connection", snackPosition: SnackPosition.BOTTOM);
+      return false;
     }
-
-    remainingSeconds.value = 0;
-    startTimer();
   }
 
   // ================= SET PRELOADED QUESTIONS (GENERATED EXAM) =================

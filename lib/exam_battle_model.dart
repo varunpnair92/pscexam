@@ -53,6 +53,7 @@ class BattleExamItem {
   final String? description;
   final String accessType;
   final bool isLocked;
+  final bool adminLocked;
   final int totalQuestions;
   final DateTime? startTime;
   final bool resultPublished;
@@ -71,6 +72,7 @@ class BattleExamItem {
     this.description,
     required this.accessType,
     required this.isLocked,
+    this.adminLocked = false,
     required this.totalQuestions,
     this.startTime,
     required this.resultPublished,
@@ -117,6 +119,7 @@ class BattleExamItem {
       description: json['description'],
       accessType: (json['access_type'] ?? "free").toString(),
       isLocked: json['is_locked'] == true || json['is_locked'] == "true" || json['is_locked'] == 1,
+      adminLocked: json['admin_locked'] == true || json['admin_locked'] == "true" || json['admin_locked'] == 1,
       totalQuestions: json['total_questions'] ?? 0,
       startTime: parsedStart,
       resultPublished: json['result_published'] == true || json['result_published'] == "true" || json['result_published'] == 1,

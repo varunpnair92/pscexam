@@ -46,12 +46,17 @@ class ExamBattleController extends GetxController {
       final userId = auth.userId;
       final uri = Uri.parse("${AppConfig.battleExams}?userid=$userId");
 
-      final res = await AppHttpClient.get(uri, timeout: const Duration(seconds: 15));
+      final res = await AppHttpClient.get(
+        uri,
+        timeout: const Duration(seconds: 15),
+        forceRefresh: true,
+      );
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
         if (data is Map && data['status'] == 'success') {
           final bList = (data['battles'] as List? ?? [])
               .map((e) => BattleExamItem.fromJson(Map<String, dynamic>.from(e)))
+              .where((e) => !e.resultPublished)
               .toList();
           final rList = (data['results'] as List? ?? [])
               .map((e) => BattleExamItem.fromJson(Map<String, dynamic>.from(e)))
@@ -97,10 +102,36 @@ class ExamBattleController extends GetxController {
     return "${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}";
   }
 
-  Future<void> attendExam(BattleExamItem item) async {
+  void _showLockedMessage(BattleExamItem item) {
     final auth = AuthController.instance;
-    if (item.isLocked) {
+    if (item.adminLocked) {
+      Get.snackbar(
+        "Exam Locked",
+        "This battle exam is currently locked by the administrator.",
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: Colors.red.shade700,
+        colorText: Colors.white,
+      );
+    } else {
       auth.showPremiumAlert();
+    }
+  }
+
+  Future<void> attendExam(BattleExamItem item) async {
+    if (item.isLocked) {
+      _showLockedMessage(item);
+      return;
+    }
+
+    if (item.resultPublished) {
+      Get.snackbar(
+        "Battle Completed",
+        "Results are already published. Use Re-Attend (Practice) in Completed & Results.",
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: Colors.blueGrey.shade800,
+        colorText: Colors.white,
+      );
+      selectedTab.value = 1;
       return;
     }
 
@@ -124,6 +155,7 @@ class ExamBattleController extends GetxController {
     }
 
     // Set Battle Flag: No Resume, only Submit and Exit
+    testController.isLocalExam = false;
     testController.isBattle.value = true;
     await testController.clearProgress(item.id);
 
@@ -135,19 +167,78 @@ class ExamBattleController extends GetxController {
     );
 
     try {
-      await testController.loadQuestions(item.id, title: item.specialization);
-      Get.back(); // Dismiss loading
+      final bool loaded = await testController.loadQuestions(
+        item.id,
+        title: item.specialization,
+        forceRefresh: true,
+      );
+      if (Get.isDialogOpen ?? false) Get.back(); // Dismiss loading
 
-      Get.toNamed('/exam', arguments: {
-        'id': item.id,
-        'title': item.specialization,
-        'isBattle': true,
-      });
+      if (loaded) {
+        Get.toNamed('/exam', arguments: {
+          'id': item.id,
+          'title': item.specialization,
+          'isBattle': true,
+        });
+      }
     } catch (e) {
-      Get.back();
+      if (Get.isDialogOpen ?? false) Get.back();
       Get.snackbar(
         "Error",
         "Could not load battle questions. Please try again.",
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: Colors.red.shade700,
+        colorText: Colors.white,
+      );
+    }
+  }
+
+  Future<void> reAttendPractice(BattleExamItem item) async {
+    if (item.isLocked) {
+      _showLockedMessage(item);
+      return;
+    }
+
+    TestController testController;
+    if (Get.isRegistered<TestController>()) {
+      testController = Get.find<TestController>();
+    } else {
+      testController = Get.put(TestController());
+    }
+
+    // Practice re-attend on a completed battle: full answers/review enabled, never alters official battle leaderboard
+    testController.isBattle.value = false;
+    testController.isLocalExam = true;
+    await testController.clearProgress(item.id);
+
+    Get.dialog(
+      const Center(
+        child: CircularProgressIndicator(color: Color(0xFF1B8A4E)),
+      ),
+      barrierDismissible: false,
+    );
+
+    try {
+      final bool loaded = await testController.loadQuestions(
+        item.id,
+        title: "${item.specialization} (Practice)",
+        forceRefresh: true,
+        isPractice: true,
+      );
+      if (Get.isDialogOpen ?? false) Get.back();
+
+      if (loaded) {
+        Get.toNamed('/exam', arguments: {
+          'id': item.id,
+          'title': "${item.specialization} (Practice)",
+          'isBattle': false,
+        });
+      }
+    } catch (e) {
+      if (Get.isDialogOpen ?? false) Get.back();
+      Get.snackbar(
+        "Error",
+        "Could not load battle questions for practice.",
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: Colors.red.shade700,
         colorText: Colors.white,

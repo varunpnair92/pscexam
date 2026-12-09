@@ -217,13 +217,31 @@ class ExamBattlePage extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        "Results & Ranks",
+                        "Completed & Results",
                         style: TextStyle(
                           color: sel == 1 ? Colors.white : Colors.grey.shade700,
                           fontWeight: FontWeight.bold,
-                          fontSize: 14,
+                          fontSize: 13,
                         ),
                       ),
+                      if (ctrl.results.isNotEmpty) ...[
+                        const SizedBox(width: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: sel == 1 ? Colors.white.withOpacity(0.25) : Colors.grey.shade200,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            "${ctrl.results.length}",
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: sel == 1 ? Colors.white : Colors.black87,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -338,7 +356,37 @@ class ExamBattlePage extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  if (hasAttended)
+                  if (item.isLocked)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: item.adminLocked ? Colors.red.shade50 : Colors.amber.shade50,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: item.adminLocked ? Colors.red.shade200 : Colors.amber.shade300,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.lock_rounded,
+                            color: item.adminLocked ? Colors.red.shade700 : Colors.amber.shade800,
+                            size: 13,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            item.adminLocked ? "Locked" : "Premium",
+                            style: TextStyle(
+                              color: item.adminLocked ? Colors.red.shade700 : Colors.amber.shade800,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (hasAttended)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
@@ -535,44 +583,65 @@ class ExamBattlePage extends StatelessWidget {
                   SizedBox(
                     width: double.infinity,
                     height: 48,
-                    child: hasAttended
-                        ? OutlinedButton.icon(
-                            onPressed: () {
-                              ctrl.selectedTab.value = 1; // Go to results
-                            },
-                            icon: const Icon(Icons.leaderboard_outlined, size: 18),
-                            label: const Text("View Battle Standing"),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: _primary,
-                              side: const BorderSide(color: _primary),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            ),
-                          )
-                        : ElevatedButton(
-                            onPressed: live
-                                ? () => ctrl.attendExam(item)
-                                : null,
+                    child: item.isLocked
+                        ? ElevatedButton(
+                            onPressed: () => ctrl.attendExam(item),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: live ? _primary : Colors.grey.shade300,
+                              backgroundColor: item.adminLocked ? Colors.red.shade700 : Colors.amber.shade700,
                               foregroundColor: Colors.white,
-                              elevation: live ? 2 : 0,
+                              elevation: 0,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                             ),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(
-                                  live ? Icons.play_arrow_rounded : Icons.lock_clock_rounded,
-                                  size: 20,
-                                ),
+                                const Icon(Icons.lock_rounded, size: 19),
                                 const SizedBox(width: 8),
                                 Text(
-                                  live ? "Attend Exam Now" : "Waiting for Start Time",
+                                  item.adminLocked ? "Locked by Admin" : "Unlock with Plan",
                                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                                 ),
                               ],
                             ),
-                          ),
+                          )
+                        : hasAttended
+                            ? OutlinedButton.icon(
+                                onPressed: () {
+                                  ctrl.selectedTab.value = 1; // Go to results
+                                },
+                                icon: const Icon(Icons.leaderboard_outlined, size: 18),
+                                label: const Text("View Battle Standing"),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: _primary,
+                                  side: const BorderSide(color: _primary),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                ),
+                              )
+                            : ElevatedButton(
+                                onPressed: live
+                                    ? () => ctrl.attendExam(item)
+                                    : null,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: live ? _primary : Colors.grey.shade300,
+                                  foregroundColor: Colors.white,
+                                  elevation: live ? 2 : 0,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      live ? Icons.play_arrow_rounded : Icons.lock_clock_rounded,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      live ? "Attend Exam Now" : "Waiting for Start Time",
+                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                    ),
+                                  ],
+                                ),
+                              ),
                   ),
                 ],
               ),
@@ -872,9 +941,101 @@ class ExamBattlePage extends StatelessWidget {
                   children: item.topRankers.map((r) => _buildRankerTile(r)).toList(),
                 ),
               ),
-            ] else ...[
+              // Re-Attend Practice option after result publication
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    "Official battle ended (results published). Live rank entry is closed — you can still practice the questions.",
+                    style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 46,
+                    child: item.isLocked
+                        ? ElevatedButton.icon(
+                            onPressed: () => ctrl.reAttendPractice(item),
+                            icon: const Icon(Icons.lock_rounded, size: 18),
+                            label: Text(
+                              item.adminLocked ? "Locked by Admin" : "Unlock Plan to Practice",
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: item.adminLocked ? Colors.red.shade700 : Colors.amber.shade700,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          )
+                        : ElevatedButton.icon(
+                            onPressed: () => ctrl.reAttendPractice(item),
+                            icon: const Icon(Icons.replay_rounded, size: 19),
+                            label: const Text(
+                              "Re-Attend (Practice Mode)",
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _primary,
+                              foregroundColor: Colors.white,
+                              elevation: 1,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ] else ...[
               const SizedBox(height: 12),
             ],
+            // Re-Attend Practice option after result publication
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    "Official battle ended (results published). Live rank entry is closed — you can still practice the questions.",
+                    style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 46,
+                    child: item.isLocked
+                        ? ElevatedButton.icon(
+                            onPressed: () => ctrl.reAttendPractice(item),
+                            icon: const Icon(Icons.lock_rounded, size: 18),
+                            label: Text(
+                              item.adminLocked ? "Locked by Admin" : "Unlock Plan to Practice",
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: item.adminLocked ? Colors.red.shade700 : Colors.amber.shade700,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          )
+                        : ElevatedButton.icon(
+                            onPressed: () => ctrl.reAttendPractice(item),
+                            icon: const Icon(Icons.replay_rounded, size: 19),
+                            label: const Text(
+                              "Re-Attend (Practice Mode)",
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _primary,
+                              foregroundColor: Colors.white,
+                              elevation: 1,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
           ] else ...[
             // Result NOT yet published
             Padding(
