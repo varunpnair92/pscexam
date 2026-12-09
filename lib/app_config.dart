@@ -108,4 +108,9 @@ static const String updateQualification = "${baseUrl}update-qualification/";
   // ================= TODAY IN HISTORY =================
   static const String todayInHistory = "${baseUrl}today-in-history/";
   static const String todayInHistoryMockTest = "${baseUrl}today-in-history/mock-test/";
+
+  // ================= MULTI-DEVICE SESSION =================
+  static const String deviceSessionLogin = "${baseUrl}device-session/login/";
+  static const String deviceSessionVerify = "${baseUrl}device-session/verify/";
+  static const String deviceSessionLogout = "${baseUrl}device-session/logout/";
 }

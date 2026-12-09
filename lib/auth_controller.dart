@@ -1,11 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_client.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'app_config.dart';
 import 'push_notification_service.dart';
 import 'ad_controller.dart';
@@ -28,7 +30,11 @@ class AuthController extends GetxController with WidgetsBindingObserver {
   var selectedCourseId = 0.obs; // 🎯 ADD THIS
   var selectedCourseName = "LDC".obs; // 🎯 ADD THIS
   var subscriptionPlanName = "free".obs; // 💎 ADD THIS
+  var sessionToken = "".obs;
   var isLoggedIn = false.obs;
+
+  Timer? _sessionTimer;
+  bool _isVerifyingSession = false;
 
   @override
   void onInit() {
@@ -40,8 +46,42 @@ class AuthController extends GetxController with WidgetsBindingObserver {
 
   @override
   void onClose() {
+    _stopSessionMonitor();
     WidgetsBinding.instance.removeObserver(this); // 🔥 Clean up
     super.onClose();
+  }
+
+  Future<String> _getOrCreateDeviceId() async {
+    final prefs = await SharedPreferences.getInstance();
+    var devId = prefs.getString('app_device_id') ?? "";
+    if (devId.isEmpty) {
+      final rnd = Random.secure();
+      final parts = List<String>.generate(
+        16,
+        (_) => rnd.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
+      devId = "${kIsWeb ? 'web' : defaultTargetPlatform.name}_$parts";
+      await prefs.setString('app_device_id', devId);
+    }
+    return devId;
+  }
+
+  String _getDeviceName() {
+    if (kIsWeb) return "Web Browser";
+    return "${defaultTargetPlatform.name.toUpperCase()} Device";
+  }
+
+  void _startSessionMonitor() {
+    _sessionTimer?.cancel();
+    if (!isLoggedIn.value || userId.value <= 1) return;
+    _sessionTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+      verifyDeviceSession();
+    });
+  }
+
+  void _stopSessionMonitor() {
+    _sessionTimer?.cancel();
+    _sessionTimer = null;
   }
 
   @override
@@ -78,6 +118,7 @@ class AuthController extends GetxController with WidgetsBindingObserver {
     selectedCourseId.value = prefs.getInt('selectedCourseId') ?? 0; // 🎯 ADD
     selectedCourseName.value = prefs.getString('selectedCourseName') ?? "LDC"; // 🎯 ADD
     subscriptionPlanName.value = prefs.getString('subscriptionPlanName') ?? "free"; // 💎 ADD
+    sessionToken.value = prefs.getString('session_token') ?? "";
     isLoggedIn.value = prefs.getBool('isLoggedIn') ?? false;
 
     // 🔄 FRESH FETCH FROM SERVER (Each time app starts)
@@ -87,6 +128,11 @@ class AuthController extends GetxController with WidgetsBindingObserver {
         if (!stillExists) {
           // User was deleted or not found, clear session
           await signOut();
+        } else {
+          await verifyDeviceSession();
+          if (isLoggedIn.value) {
+            _startSessionMonitor();
+          }
         }
       } catch (_) {
         // Silently fail if network is down, keep existing session data
@@ -171,7 +217,13 @@ class AuthController extends GetxController with WidgetsBindingObserver {
         bool exists = await fetchUserDetails(email);
         if (Get.isDialogOpen ?? false) Get.back();
         if (exists) {
-          Get.offAllNamed('/home');
+          bool sessionOk = await establishDeviceSession(
+            uid: userId.value,
+            uname: userName.value.isNotEmpty ? userName.value : email,
+          );
+          if (sessionOk) {
+            Get.offAllNamed('/home');
+          }
         } else {
           // 🆕 Redirect to registration
           Get.offAllNamed('/register', arguments: {
@@ -238,15 +290,191 @@ class AuthController extends GetxController with WidgetsBindingObserver {
     }
   }
 
+  Future<bool> establishDeviceSession({
+    required int uid,
+    required String uname,
+  }) async {
+    if (uid <= 1 || uname.trim().isEmpty) return true;
+    try {
+      final devId = await _getOrCreateDeviceId();
+      final devName = _getDeviceName();
+
+      Future<dynamic> postLogin(bool forceLogoutOther) async {
+        final res = await AppHttpClient.postJson(
+          Uri.parse(AppConfig.deviceSessionLogin),
+          body: {
+            'userid': uid,
+            'username': uname,
+            'device_id': devId,
+            'device_name': devName,
+            'force_logout_other': forceLogoutOther,
+          },
+          timeout: const Duration(seconds: 12),
+        );
+        return (res.statusCode, res.body);
+      }
+
+      var result = await postLogin(false);
+      int status = result.$1;
+      String rawBody = result.$2;
+
+      if (status == 409) {
+        final data = jsonDecode(rawBody);
+        final otherName = (data['other_device_name'] ?? 'Another Device').toString();
+        String whenText = '';
+        final rawTime = data['other_last_login']?.toString();
+        if (rawTime != null && rawTime.isNotEmpty) {
+          final parsed = DateTime.tryParse(rawTime)?.toLocal();
+          if (parsed != null) {
+            final hh = parsed.hour.toString().padLeft(2, '0');
+            final mm = parsed.minute.toString().padLeft(2, '0');
+            whenText = "\nLast active: ${parsed.year}-${parsed.month.toString().padLeft(2, '0')}-${parsed.day.toString().padLeft(2, '0')} $hh:$mm";
+          }
+        }
+
+        final bool? confirmSwitch = await Get.dialog<bool>(
+          AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: const Row(
+              children: [
+                Icon(Icons.devices_rounded, color: Color(0xFFD97706)),
+                SizedBox(width: 8),
+                Expanded(child: Text("Already Logged In")),
+              ],
+            ),
+            content: Text(
+              "Your account is currently active on \"$otherName\".$whenText\n\nDo you want to logout from that device and login here?",
+              style: const TextStyle(fontSize: 14, height: 1.4),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Get.back(result: false),
+                child: const Text("Cancel"),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1B8A4E),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => Get.back(result: true),
+                child: const Text("Logout Other & Login Here"),
+              ),
+            ],
+          ),
+          barrierDismissible: false,
+        );
+
+        if (confirmSwitch != true) {
+          await signOut(notifyRemote: false);
+          return false;
+        }
+
+        Get.dialog(
+          const Center(child: CircularProgressIndicator(color: Color(0xFF1B8A4E))),
+          barrierDismissible: false,
+        );
+        result = await postLogin(true);
+        if (Get.isDialogOpen ?? false) Get.back();
+        status = result.$1;
+        rawBody = result.$2;
+      }
+
+      if (status == 200) {
+        final data = jsonDecode(rawBody);
+        final tok = (data['session_token'] ?? '').toString();
+        if (tok.isNotEmpty) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('session_token', tok);
+          sessionToken.value = tok;
+        }
+        _startSessionMonitor();
+        return true;
+      }
+      return true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> verifyDeviceSession() async {
+    if (_isVerifyingSession || !isLoggedIn.value || userId.value <= 1 || userName.value.isEmpty) {
+      return;
+    }
+    _isVerifyingSession = true;
+    try {
+      final devId = await _getOrCreateDeviceId();
+      final res = await AppHttpClient.postJson(
+        Uri.parse(AppConfig.deviceSessionVerify),
+        body: {
+          'userid': userId.value,
+          'username': userName.value,
+          'device_id': devId,
+          'device_name': _getDeviceName(),
+          'session_token': sessionToken.value,
+        },
+        timeout: const Duration(seconds: 8),
+      );
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        final refreshedToken = (data['session_token'] ?? '').toString();
+        if (refreshedToken.isNotEmpty && refreshedToken != sessionToken.value) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('session_token', refreshedToken);
+          sessionToken.value = refreshedToken;
+        }
+      } else if (res.statusCode == 401) {
+        await signOut(notifyRemote: false);
+        Get.snackbar(
+          "Logged Out",
+          "You were logged out because your account logged in on another device.",
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: const Color(0xFFB91C1C),
+          colorText: Colors.white,
+          duration: const Duration(seconds: 5),
+        );
+      }
+    } catch (_) {
+      // Offline / transient network error: keep local session intact
+    } finally {
+      _isVerifyingSession = false;
+    }
+  }
+
   // 🔥 Logout
-  Future<void> signOut() async {
-    await GoogleSignIn().signOut();
-    await _auth.signOut();
-    
+  Future<void> signOut({bool notifyRemote = true}) async {
+    _stopSessionMonitor();
+    if (notifyRemote && userId.value > 1 && userName.value.isNotEmpty) {
+      try {
+        final devId = await _getOrCreateDeviceId();
+        await AppHttpClient.postJson(
+          Uri.parse(AppConfig.deviceSessionLogout),
+          body: {
+            'userid': userId.value,
+            'username': userName.value,
+            'device_id': devId,
+          },
+          timeout: const Duration(seconds: 4),
+        );
+      } catch (_) {}
+    }
+
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {}
+    try {
+      await _auth.signOut();
+    } catch (_) {}
+
     final prefs = await SharedPreferences.getInstance();
+    final savedDeviceId = prefs.getString('app_device_id');
     await prefs.clear();
-    
+    if (savedDeviceId != null && savedDeviceId.isNotEmpty) {
+      await prefs.setString('app_device_id', savedDeviceId);
+    }
+
     isLoggedIn.value = false;
+    sessionToken.value = "";
     userId.value = 1;
     userName.value = "";
     fullName.value = "";
@@ -254,7 +482,7 @@ class AuthController extends GetxController with WidgetsBindingObserver {
     selectedCourseId.value = 0;
     selectedCourseName.value = "LDC";
     subscriptionPlanName.value = "free";
-    
+
     Get.offAllNamed('/login');
   }
 

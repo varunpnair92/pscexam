@@ -103,8 +103,14 @@ class _RegistrationPageState extends State<RegistrationPage> {
           planName: planName,
         );
 
-        Get.offAllNamed('/home');
-        Get.snackbar("Welcome!", "Registration successful!");
+        final bool sessionOk = await auth.establishDeviceSession(
+          uid: userData['userid'] ?? 1,
+          uname: userData['username'] ?? _email,
+        );
+        if (sessionOk) {
+          Get.offAllNamed('/home');
+          Get.snackbar("Welcome!", "Registration successful!");
+        }
       } else {
         Get.snackbar("Error", "Registration failed. Try again.");
       }
