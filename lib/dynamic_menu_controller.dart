@@ -8,6 +8,7 @@ import 'test_controller.dart';
 import 'story_controller.dart';
 import 'home_controller.dart';
 import 'exam_model.dart';
+import 'syllabus_offline_store.dart';
 
 class DynamicMenuController extends GetxController {
   var items = [].obs;
@@ -108,6 +109,11 @@ class DynamicMenuController extends GetxController {
     final String title = getTitle(item);
     final String navStr = item["navigation"]?.toString().trim() ?? '';
     final String urlStr = item["url"]?.toString().trim() ?? '';
+    final bool parentOffline =
+        Get.arguments is Map && Get.arguments['offlineDownload'] == true;
+    final bool itemOffline = parentOffline ||
+        SectionOfflineStore.isNodeOfflineEnabled(item: item, title: title);
+    final int itemNodeId = int.tryParse((item["id"] ?? 0).toString()) ?? 0;
     
    // print("navStr: '$navStr', urlStr: '$urlStr', title: '$title'");
 
@@ -243,6 +249,8 @@ class DynamicMenuController extends GetxController {
         "initialTab": 1,
         "rootKeyword": courseRoot,
         "hierarchyPath": hPath,
+        "offlineDownload": itemOffline,
+        "nodeId": itemNodeId,
       };
       if (item["id"] != null) {
         routeArgs["id"] = int.tryParse(item["id"].toString()) ?? 0;
@@ -335,6 +343,8 @@ class DynamicMenuController extends GetxController {
       "endpoint": item["url"] ?? "",
       "rootKeyword": courseRoot,
       "hierarchyPath": hPath,
+      "offlineDownload": itemOffline,
+      "nodeId": itemNodeId,
     };
     if (item["id"] != null) {
       routeArgs["id"] = int.tryParse(item["id"].toString()) ?? 0;

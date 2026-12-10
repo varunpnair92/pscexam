@@ -120,10 +120,17 @@ class ParentNavigationController extends GetxController {
       return;
     }
 
+    final bool parentOffline =
+        Get.arguments is Map && Get.arguments['offlineDownload'] == true;
+    final int parentNodeId = Get.arguments is Map
+        ? (int.tryParse((Get.arguments['nodeId'] ?? Get.arguments['id'] ?? 0).toString()) ?? 0)
+        : 0;
     Map<String, dynamic> routeArgs = {
       "title": node.name,
       "keywords": node.keywords ?? [node.name],
       "id": node.id,
+      if (parentOffline) "offlineDownload": true,
+      if (parentNodeId > 0) "nodeId": parentNodeId,
     };
 
     // Use a fresh StudyController for the leaf node

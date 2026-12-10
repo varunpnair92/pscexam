@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show compute;
+import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,6 +31,21 @@ class AppHttpClient {
   static const int _maxDiskEntryChars = 350000;
   static const String _diskIndexKey = 'http_cache_v2_keys';
   static const String _diskPrefix = 'http_cache_v2_';
+  static const String _vaultPrefix = 'http_offline_vault_v1_';
+  static const String _vaultPackKeyPrefix = 'http_offline_pack_keys_v1_';
+  static const int _maxVaultBodyChars = 1500000;
+  static const List<String> _vaultExcludedSegments = <String>[
+    'device-session',
+    'login',
+    'logout',
+    'register',
+    'submit',
+    'vote',
+    'report-issue',
+    'offline-section-pack',
+    'syllabus-study/offline-pack',
+    'fcm_token',
+  ];
   static const List<String> _diskPersistPaths = <String>[
     'syllabus-study',
     'keyword-search-summary',
@@ -55,6 +71,133 @@ class AppHttpClient {
       LinkedHashMap<String, _CachedResponseEntry>();
   static final Map<String, Future<http.Response>> _inFlight =
       <String, Future<http.Response>>{};
+  static final Map<String, List<Map<String, dynamic>>> _routeHistory =
+      <String, List<Map<String, dynamic>>>{};
+
+  static bool _isReadOnlyVaultCandidate(Uri uri) {
+    final p = uri.path.toLowerCase();
+    for (final seg in _vaultExcludedSegments) {
+      if (p.contains(seg)) return false;
+    }
+    return true;
+  }
+
+  static String _vaultStorageKey(String rawKey) {
+    int h1 = 0x811c9dc5;
+    int h2 = 0x01000193;
+    for (int i = 0; i < rawKey.length; i++) {
+      final c = rawKey.codeUnitAt(i);
+      h1 = ((h1 ^ c) * 0x01000193) & 0x7fffffff;
+      h2 = ((h2 + (c * (i + 1))) * 0x85ebca6b) & 0x7fffffff;
+    }
+    return '$_vaultPrefix${h1.toRadixString(16)}_${h2.toRadixString(16)}';
+  }
+
+  static void _recordRouteResponse(String reqKey, http.Response resp, Uri uri) {
+    if (resp.statusCode != 200 || !_isReadOnlyVaultCandidate(uri)) return;
+    final route = Get.currentRoute.trim();
+    if (route.isEmpty) return;
+    final list = _routeHistory.putIfAbsent(route, () => <Map<String, dynamic>>[]);
+    list.removeWhere((e) => e['key'] == reqKey);
+    list.add({'key': reqKey, 'resp': resp, 'uri': uri.toString()});
+    if (list.length > 15) {
+      list.removeAt(0);
+    }
+  }
+
+  static Future<http.Response?> _getOfflineVaultResponse(
+    String reqKey, {
+    String? cacheFallbackKey,
+  }) async {
+    final prefs = await getPrefs();
+    final vKey = _vaultStorageKey(reqKey);
+    final raw = prefs.getString(vKey);
+    if (raw != null && raw.isNotEmpty) {
+      return http.Response(
+        raw,
+        200,
+        headers: const {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
+    if (cacheFallbackKey != null) {
+      final dKey = _diskStorageKey(cacheFallbackKey);
+      final cachedRaw = prefs.getString(dKey);
+      if (cachedRaw != null && cachedRaw.isNotEmpty) {
+        final sep = cachedRaw.indexOf('|');
+        if (sep > 0) {
+          return http.Response(
+            cachedRaw.substring(sep + 1),
+            200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Permanently pins all recent 200 GET/read-only-POST payloads for [routeName]
+  /// (and optional [fallbackEndpointUrl]) into the permanent Offline Vault.
+  static Future<int> pinRouteRequestsForOffline(
+    String packId,
+    String routeName, {
+    String? fallbackEndpointUrl,
+  }) async {
+    final prefs = await getPrefs();
+    final cleanPack = _vaultStorageKey(packId);
+    final packListKey = '$_vaultPackKeyPrefix$cleanPack';
+    final savedKeys = List<String>.from(prefs.getStringList(packListKey) ?? const <String>[]);
+
+    Future<bool> storeEntry(String reqKey, http.Response resp) async {
+      if (resp.statusCode != 200) return false;
+      final bodyStr = utf8.decode(resp.bodyBytes);
+      if (bodyStr.isEmpty || bodyStr.length > _maxVaultBodyChars) return false;
+      final vKey = _vaultStorageKey(reqKey);
+      await prefs.setString(vKey, bodyStr);
+      if (!savedKeys.contains(vKey)) savedKeys.add(vKey);
+      return true;
+    }
+
+    int count = 0;
+    final cleanRoute = routeName.trim();
+    final entries = List<Map<String, dynamic>>.from(
+      _routeHistory[cleanRoute] ?? const <Map<String, dynamic>>[],
+    );
+    for (final e in entries) {
+      if (await storeEntry(e['key'] as String, e['resp'] as http.Response)) {
+        count++;
+      }
+    }
+
+    final ep = (fallbackEndpointUrl ?? '').trim();
+    if (ep.isNotEmpty) {
+      final epUri = Uri.tryParse(ep);
+      if (epUri != null && epUri.hasScheme && _isReadOnlyVaultCandidate(epUri)) {
+        try {
+          final resp = await client.get(epUri).timeout(const Duration(seconds: 20));
+          final reqKey = _buildKey('GET', epUri, null, null);
+          if (await storeEntry(reqKey, resp)) {
+            count++;
+          }
+        } catch (_) {}
+      }
+    }
+
+    await prefs.setStringList(packListKey, savedKeys);
+    return count;
+  }
+
+  /// Removes pinned HTTP vault payloads owned by [packId].
+  static Future<void> unpinOfflineVaultPack(String packId) async {
+    final prefs = await getPrefs();
+    final cleanPack = _vaultStorageKey(packId);
+    final packListKey = '$_vaultPackKeyPrefix$cleanPack';
+    final keys = prefs.getStringList(packListKey) ?? const <String>[];
+    for (final vKey in keys) {
+      await prefs.remove(vKey);
+    }
+    await prefs.remove(packListKey);
+  }
 
   static SharedPreferences? _prefs;
   static Future<SharedPreferences>? _prefsLoading;
@@ -226,10 +369,19 @@ class AppHttpClient {
     final future = () async {
       try {
         final resp = await client.get(uri, headers: headers).timeout(timeout);
+        if (resp.statusCode >= 500) {
+          final offline = await _getOfflineVaultResponse(key, cacheFallbackKey: persist ? key : null);
+          if (offline != null) return offline;
+        }
         if (ttl != null && ttl > Duration.zero) {
           _putCached(key, resp, ttl, persistToDisk: persist);
         }
+        _recordRouteResponse(key, resp, uri);
         return resp;
+      } catch (e) {
+        final offline = await _getOfflineVaultResponse(key, cacheFallbackKey: persist ? key : null);
+        if (offline != null) return offline;
+        rethrow;
       } finally {
         _inFlight.remove(key);
       }
@@ -272,15 +424,27 @@ class AppHttpClient {
       if (pending != null) return pending;
     }
 
+    final postKey = _buildKey('POST', uri, encodedBody, mergedHeaders);
     final future = () async {
       try {
         final resp = await client
             .post(uri, headers: mergedHeaders, body: encodedBody)
             .timeout(timeout);
+        if (resp.statusCode >= 500 && _isReadOnlyVaultCandidate(uri)) {
+          final offline = await _getOfflineVaultResponse(postKey, cacheFallbackKey: shouldCache && persist ? key : null);
+          if (offline != null) return offline;
+        }
         if (shouldCache && key != null) {
           _putCached(key, resp, cacheTtl, persistToDisk: persist);
         }
+        _recordRouteResponse(postKey, resp, uri);
         return resp;
+      } catch (e) {
+        if (_isReadOnlyVaultCandidate(uri)) {
+          final offline = await _getOfflineVaultResponse(postKey, cacheFallbackKey: shouldCache && persist ? key : null);
+          if (offline != null) return offline;
+        }
+        rethrow;
       } finally {
         if (key != null) _inFlight.remove(key);
       }

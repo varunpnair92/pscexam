@@ -7,6 +7,7 @@ import 'study_controller.dart';
 import 'story_controller.dart';
 import 'home_controller.dart';
 import 'exam_model.dart';
+import 'syllabus_offline_store.dart';
 
 class NavigationSlideController extends GetxController {
   var items = [].obs;
@@ -78,6 +79,10 @@ class NavigationSlideController extends GetxController {
     final String title = getTitle(item);
     final String navStr = item["navigation"]?.toString().trim() ?? '';
     final String urlStr = item["url"]?.toString().trim() ?? '';
+    final bool parentOffline =
+        Get.arguments is Map && Get.arguments['offlineDownload'] == true;
+    final bool itemOffline = parentOffline ||
+        SectionOfflineStore.isNodeOfflineEnabled(item: item, title: title);
 
     if (navStr.toLowerCase().contains('timeline') || urlStr.toLowerCase().contains('keywordtimeline')) {
       List<String> keywords = [];
@@ -148,6 +153,8 @@ class NavigationSlideController extends GetxController {
         "title": title,
         "endpoint": urlStr,
         "id": int.tryParse(item["id"]?.toString() ?? "0") ?? 0,
+        "offlineDownload": itemOffline,
+        "nodeId": int.tryParse(item["id"]?.toString() ?? "0") ?? 0,
         "rootKeyword": courseRoot,
         "hierarchyPath": [
           if (courseRoot.isNotEmpty) courseRoot,

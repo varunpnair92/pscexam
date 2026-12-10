@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'ui_utils.dart';
+import 'syllabus_offline_store.dart';
 
 class AppTheme {
   // ─── COLORS ───
@@ -51,7 +53,48 @@ class AppTheme {
     required String title,
     VoidCallback? onBack,
     List<Widget>? actions,
+    bool? enableOfflineDownload,
   }) {
+    final List<Widget> resolvedActions = List<Widget>.from(actions ?? const <Widget>[]);
+    final bool hasOfflineBtn = resolvedActions.any((w) => w is OfflineDownloadButton);
+    final bool shouldAutoAdd = !hasOfflineBtn &&
+        (enableOfflineDownload ?? SectionOfflineStore.isCurrentRouteOfflineEnabled(title: title));
+
+    if (shouldAutoAdd) {
+      final args = Get.arguments;
+      final List<String> kws = [];
+      int nid = 0;
+      String rootKw = '';
+      String epUrl = '';
+      if (args is Map) {
+        nid = int.tryParse((args['nodeId'] ?? args['id'] ?? 0).toString()) ?? 0;
+        rootKw = (args['rootKeyword'] ?? '').toString().trim();
+        epUrl = (args['endpoint'] ?? '').toString().trim();
+        if (args['keywords'] is List) {
+          for (final k in (args['keywords'] as List)) {
+            final s = k.toString().trim();
+            if (s.isNotEmpty) kws.add(s);
+          }
+        } else if (args['keyword'] != null && args['keyword'].toString().trim().isNotEmpty) {
+          kws.add(args['keyword'].toString().trim());
+        }
+      }
+      final route = Get.currentRoute.trim();
+      resolvedActions.insert(
+        0,
+        OfflineDownloadButton(
+          packType: SectionOfflineStore.inferPackTypeForRoute(route),
+          title: title,
+          keywords: kws,
+          nodeId: nid,
+          rootKeyword: rootKw,
+          route: route,
+          endpointUrl: epUrl,
+          iconColor: primary,
+        ),
+      );
+    }
+
     return SafeArea(
       bottom: false,
       child: Padding(
@@ -72,7 +115,7 @@ class AppTheme {
                 style: titleStyle,
               ),
             ),
-            if (actions != null) ...actions else const SizedBox(width: 48),
+            if (resolvedActions.isNotEmpty) ...resolvedActions else const SizedBox(width: 48),
           ],
         ),
       ),

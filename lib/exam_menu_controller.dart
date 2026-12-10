@@ -6,6 +6,7 @@ import 'auth_controller.dart';
 import 'exam_model.dart';
 import 'home_controller.dart';
 import 'tree_service.dart'; // 🔥 Import TreeService
+import 'syllabus_offline_store.dart';
 
 class ExamMenuController extends GetxController {
   String lastEndpoint = "";
@@ -81,6 +82,8 @@ class ExamMenuController extends GetxController {
 
     final String navStr = (item['navigation'] ?? '').toString().trim();
     final String nav = navStr;
+    final bool itemOffline = SectionOfflineStore.isNodeOfflineEnabled(item: item, title: name);
+    final int itemNodeId = int.tryParse((item['id'] ?? 0).toString()) ?? 0;
 
     if (nav.toLowerCase() == 'exambattle' || nav.toLowerCase() == '/exambattle') {
       Get.toNamed('/exambattle');
@@ -199,6 +202,8 @@ class ExamMenuController extends GetxController {
       Get.toNamed(route, arguments: {
         "endpoint": item["url"],
         "title": name,
+        "offlineDownload": itemOffline,
+        "nodeId": itemNodeId,
       });
       return;
     }

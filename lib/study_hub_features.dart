@@ -969,6 +969,17 @@ class _OfflineDownloadsPageState extends State<OfflineDownloadsPage> {
       }
       return;
     }
+    final endpoint = (p['endpoint'] ?? '').toString();
+    if (type == 'page' && route.isNotEmpty) {
+      Get.toNamed(route, arguments: {
+        'title': title,
+        if (endpoint.isNotEmpty) 'endpoint': endpoint,
+        if (kws.isNotEmpty) 'keywords': kws,
+        if (kws.isNotEmpty) 'keyword': kws.last,
+        'offlineDownload': true,
+      });
+      return;
+    }
     Get.toNamed('/studyFull', arguments: {
       'title': title,
       'keywords': kws.isNotEmpty ? kws : [title],

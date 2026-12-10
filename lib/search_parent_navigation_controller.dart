@@ -180,10 +180,13 @@ class SearchParentNavigationController extends GetxController {
       return;
     }
 
+    final bool parentOffline =
+        Get.arguments is Map && Get.arguments['offlineDownload'] == true;
     Map<String, dynamic> routeArgs = {
       "title": node.name,
       "keywords": node.keywords ?? [node.name],
       "id": node.id,
+      if (parentOffline) "offlineDownload": true,
     };
 
     if (Get.isRegistered<StudyController>()) {

@@ -199,12 +199,61 @@ class SectionOfflineStore {
     return walk(tree, false);
   }
 
+  /// Auto-resolves whether offline download is enabled for the active route/page
+  /// from `Get.arguments` (`offlineDownload`) or matching nodes in `TreeService`.
+  static bool isCurrentRouteOfflineEnabled({String? title}) {
+    final args = Get.arguments;
+    bool explicitFlag = false;
+    final List<String> kws = [];
+    String? argTitle = title;
+    if (args is Map) {
+      explicitFlag = args['offlineDownload'] == true;
+      if (args['title'] != null && args['title'].toString().trim().isNotEmpty) {
+        argTitle = args['title'].toString().trim();
+      }
+      if (args['keyword'] != null && args['keyword'].toString().trim().isNotEmpty) {
+        kws.add(args['keyword'].toString().trim());
+      }
+      if (args['keywords'] is List) {
+        for (final k in (args['keywords'] as List)) {
+          final s = k.toString().trim();
+          if (s.isNotEmpty) kws.add(s);
+        }
+      }
+    }
+    final routeName = Get.currentRoute.trim().replaceFirst(RegExp(r'^/'), '');
+    if (routeName == 'offlineDownloads' || routeName == 'home' || routeName == 'login') {
+      return false;
+    }
+    return isNodeOfflineEnabled(
+      explicitFlag: explicitFlag,
+      navHints: routeName.isNotEmpty ? <String>[routeName] : const <String>[],
+      title: argTitle,
+      keywords: kws,
+    );
+  }
+
+  static String inferPackTypeForRoute([String? route]) {
+    final r = (route ?? Get.currentRoute).trim().toLowerCase();
+    if (r.contains('timeline')) return 'timeline';
+    if (r.contains('today')) return 'today_in_history';
+    if (r.contains('keywordsearch') || r.contains('keywordsummary') || r.contains('searchparent')) {
+      return 'search';
+    }
+    if (r.contains('study') || r.contains('parentnavigation') || r.contains('masterkeyword')) {
+      return 'study';
+    }
+    return 'page';
+  }
+
   static String buildPackId({
     required String packType,
     String title = '',
     List<String> keywords = const <String>[],
     int nodeId = 0,
     String rootKeyword = '',
+    String route = '',
+    String endpointUrl = '',
   }) {
     final normKws = keywords
         .map((e) => e.trim().toLowerCase())
@@ -219,6 +268,11 @@ class SectionOfflineStore {
     if (packType == 'today_in_history') {
       return 'tih:${normKws.isNotEmpty ? normKws : (title.trim().isNotEmpty ? title.trim().toLowerCase() : 'today')}';
     }
+    if (packType == 'page') {
+      final cleanEp = endpointUrl.trim().toLowerCase();
+      final cleanRoute = route.trim().toLowerCase();
+      return 'page:${nodeId > 0 ? nodeId : (cleanEp.isNotEmpty ? cleanEp : (normKws.isNotEmpty ? '$cleanRoute:$normKws' : '$cleanRoute:${title.trim().toLowerCase()}'))}';
+    }
     return 'study:${nodeId > 0 ? nodeId : (normKws.isNotEmpty ? normKws : title.trim().toLowerCase())}';
   }
 
@@ -227,6 +281,7 @@ class SectionOfflineStore {
     Map<String, dynamic> pack, {
     String? route,
     List<String>? keywords,
+    String? endpointUrl,
   }) async {
     if (packId.trim().isEmpty) return;
     final prefs = await AppHttpClient.getPrefs();
@@ -245,6 +300,7 @@ class SectionOfflineStore {
           (pack['downloaded_at'] ?? DateTime.now().toIso8601String()).toString(),
       if (route != null && route.isNotEmpty) 'route': route,
       if (keywords != null && keywords.isNotEmpty) 'keywords': keywords,
+      if (endpointUrl != null && endpointUrl.isNotEmpty) 'endpoint': endpointUrl,
     });
     await prefs.setString(_indexKey, jsonEncode(idx));
   }
@@ -289,6 +345,7 @@ class SectionOfflineStore {
   static Future<void> removePack(String packId) async {
     final prefs = await AppHttpClient.getPrefs();
     await prefs.remove(_storageKey(packId));
+    await AppHttpClient.unpinOfflineVaultPack(packId);
     final idx = await listSavedPacks();
     idx.removeWhere((e) => (e['pack_id'] ?? '').toString() == packId);
     await prefs.setString(_indexKey, jsonEncode(idx));
@@ -302,39 +359,94 @@ class SectionOfflineStore {
     String rootKeyword = '',
     List<String> hierarchyPath = const <String>[],
     String? route,
+    String endpointUrl = '',
   }) async {
-    final res = await AppHttpClient.postJson(
-      Uri.parse(AppConfig.offlineSectionPack),
-      body: {
-        'pack_type': packType,
-        'title': title,
-        'keywords': keywords,
-        if (nodeId > 0) 'node_id': nodeId,
-        if (rootKeyword.isNotEmpty) 'root_keyword': rootKeyword,
-        if (hierarchyPath.isNotEmpty) 'hierarchy_path': hierarchyPath,
-      },
-      timeout: const Duration(seconds: 60),
+    final activeRoute = (route != null && route.trim().isNotEmpty)
+        ? route.trim()
+        : Get.currentRoute.trim();
+    final fallbackPackId = buildPackId(
+      packType: packType,
+      title: title,
+      keywords: keywords,
+      nodeId: nodeId,
+      rootKeyword: rootKeyword,
+      route: activeRoute,
+      endpointUrl: endpointUrl,
     );
-    if (res.statusCode != 200) return null;
-    final decoded = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
-    if (decoded is Map && decoded['status'] == 'success') {
-      final pack = Map<String, dynamic>.from(decoded);
-      final packId = (pack['pack_id'] ?? '').toString().trim().isNotEmpty
-          ? (pack['pack_id']).toString().trim()
-          : buildPackId(
-              packType: packType,
-              title: title,
+
+    String resolvedEndpoint = endpointUrl.trim();
+    if (resolvedEndpoint.isNotEmpty && !resolvedEndpoint.startsWith('http')) {
+      resolvedEndpoint = '${AppConfig.baseUrl}$resolvedEndpoint';
+    }
+
+    // 1. Always pin recent HTTP payloads for this route + optional endpoint URL
+    final pinnedCount = await AppHttpClient.pinRouteRequestsForOffline(
+      fallbackPackId,
+      activeRoute,
+      fallbackEndpointUrl: resolvedEndpoint,
+    );
+
+    // 2. Fetch structured multi-topic bundle when using core content types
+    if (packType != 'page') {
+      try {
+        final res = await AppHttpClient.postJson(
+          Uri.parse(AppConfig.offlineSectionPack),
+          body: {
+            'pack_type': packType,
+            'title': title,
+            'keywords': keywords,
+            if (nodeId > 0) 'node_id': nodeId,
+            if (rootKeyword.isNotEmpty) 'root_keyword': rootKeyword,
+            if (hierarchyPath.isNotEmpty) 'hierarchy_path': hierarchyPath,
+          },
+          timeout: const Duration(seconds: 60),
+        );
+        if (res.statusCode == 200) {
+          final decoded = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
+          if (decoded is Map && decoded['status'] == 'success') {
+            final pack = Map<String, dynamic>.from(decoded);
+            final serverPackId = (pack['pack_id'] ?? '').toString().trim();
+            final effectiveId = serverPackId.isNotEmpty ? serverPackId : fallbackPackId;
+            if (effectiveId != fallbackPackId && pinnedCount > 0) {
+              await AppHttpClient.pinRouteRequestsForOffline(
+                effectiveId,
+                activeRoute,
+                fallbackEndpointUrl: resolvedEndpoint,
+              );
+            }
+            await savePack(
+              effectiveId,
+              pack,
+              route: activeRoute,
               keywords: keywords,
-              nodeId: nodeId,
-              rootKeyword: rootKeyword,
+              endpointUrl: endpointUrl.trim(),
             );
+            return pack;
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 3. Generic route / future page fallback: save pinned HTTP snapshot pack
+    if (pinnedCount > 0 || resolvedEndpoint.isNotEmpty) {
+      final genericPack = <String, dynamic>{
+        'status': 'success',
+        'pack_type': packType == 'page' ? 'page' : packType,
+        'pack_id': fallbackPackId,
+        'title': title,
+        'items_count': pinnedCount,
+        'downloaded_at': DateTime.now().toIso8601String(),
+        'route': activeRoute,
+        if (endpointUrl.trim().isNotEmpty) 'endpoint': endpointUrl.trim(),
+      };
       await savePack(
-        packId,
-        pack,
-        route: route,
+        fallbackPackId,
+        genericPack,
+        route: activeRoute,
         keywords: keywords,
+        endpointUrl: endpointUrl.trim(),
       );
-      return pack;
+      return genericPack;
     }
     return null;
   }
@@ -496,6 +608,7 @@ class OfflineDownloadButton extends StatefulWidget {
   final String rootKeyword;
   final List<String> hierarchyPath;
   final String? route;
+  final String endpointUrl;
   final Color iconColor;
 
   const OfflineDownloadButton({
@@ -507,6 +620,7 @@ class OfflineDownloadButton extends StatefulWidget {
     this.rootKeyword = '',
     this.hierarchyPath = const <String>[],
     this.route,
+    this.endpointUrl = '',
     this.iconColor = AppTheme.primary,
   });
 
@@ -524,6 +638,8 @@ class _OfflineDownloadButtonState extends State<OfflineDownloadButton> {
         keywords: widget.keywords,
         nodeId: widget.nodeId,
         rootKeyword: widget.rootKeyword,
+        route: widget.route ?? '',
+        endpointUrl: widget.endpointUrl,
       );
 
   @override
@@ -559,6 +675,7 @@ class _OfflineDownloadButtonState extends State<OfflineDownloadButton> {
         rootKeyword: widget.rootKeyword,
         hierarchyPath: widget.hierarchyPath,
         route: widget.route,
+        endpointUrl: widget.endpointUrl,
       );
       if (!mounted) return;
       setState(() {
