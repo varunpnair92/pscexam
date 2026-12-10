@@ -134,39 +134,51 @@ class SectionOfflineStore {
     List<String> navHints = const <String>[],
     String? title,
     List<String> keywords = const <String>[],
+    int nodeId = 0,
   }) {
-    if (explicitFlag == true) return true;
+    if (explicitFlag != null) return explicitFlag;
     if (item is Map && _isTruthyFlag(item['offline_download'])) return true;
     if (!Get.isRegistered<TreeService>()) return false;
 
     final tree = TreeService.instance.fullTree;
     if (tree.isEmpty) return false;
 
-    final int? targetId =
+    final int? parsedItemId =
         item is Map ? int.tryParse((item['id'] ?? '').toString()) : null;
+    final int targetId =
+        nodeId > 0 ? nodeId : (parsedItemId != null && parsedItemId > 0 ? parsedItemId : 0);
     final cleanTitle = (title ?? '').trim().toLowerCase();
-    final hintSet = navHints
-        .map((e) => e.trim().toLowerCase().replaceFirst(RegExp(r'^/'), ''))
-        .where((e) => e.isNotEmpty)
-        .toSet();
     final kwSet = keywords
         .map((e) => e.trim().toLowerCase())
         .where((e) => e.isNotEmpty)
         .toSet();
 
-    bool walk(List nodes, bool ancestorEnabled) {
+    bool? walkById(List nodes, bool ancestorEnabled) {
+      for (final raw in nodes) {
+        if (raw is! Map) continue;
+        final bool selfEnabled = _isTruthyFlag(raw['offline_download']);
+        final bool effective = ancestorEnabled || selfEnabled;
+        final int nid = int.tryParse((raw['id'] ?? '').toString()) ?? 0;
+        if (nid == targetId) return effective;
+        if (raw['children'] is List && (raw['children'] as List).isNotEmpty) {
+          final res = walkById(raw['children'] as List, effective);
+          if (res != null) return res;
+        }
+      }
+      return null;
+    }
+
+    if (targetId > 0) {
+      return walkById(tree, false) ??
+          (item is Map && _isTruthyFlag(item['offline_download']));
+    }
+
+    bool walkByNameOrKw(List nodes, bool ancestorEnabled) {
       for (final raw in nodes) {
         if (raw is! Map) continue;
         final bool selfEnabled = _isTruthyFlag(raw['offline_download']);
         final bool effective = ancestorEnabled || selfEnabled;
 
-        final int? nid = int.tryParse((raw['id'] ?? '').toString());
-        final String nav = (raw['navigation'] ?? '')
-            .toString()
-            .trim()
-            .toLowerCase()
-            .replaceFirst(RegExp(r'^/'), '');
-        final String url = (raw['url'] ?? '').toString().trim().toLowerCase();
         final String name = (raw['name'] ?? '').toString().trim().toLowerCase();
         final List<String> nodeKws = (raw['keywords'] is List)
             ? (raw['keywords'] as List)
@@ -176,12 +188,6 @@ class SectionOfflineStore {
             : <String>[];
 
         if (effective) {
-          if (targetId != null && nid == targetId) return true;
-          if (hintSet.isNotEmpty &&
-              (hintSet.contains(nav) ||
-                  hintSet.any((h) => h.length >= 4 && url.contains(h)))) {
-            return true;
-          }
           if (cleanTitle.isNotEmpty && name == cleanTitle) return true;
           if (kwSet.isNotEmpty &&
               (kwSet.contains(name) || nodeKws.any((k) => kwSet.contains(k)))) {
@@ -190,24 +196,28 @@ class SectionOfflineStore {
         }
 
         if (raw['children'] is List && (raw['children'] as List).isNotEmpty) {
-          if (walk(raw['children'] as List, effective)) return true;
+          if (walkByNameOrKw(raw['children'] as List, effective)) return true;
         }
       }
       return false;
     }
 
-    return walk(tree, false);
+    return walkByNameOrKw(tree, false);
   }
 
   /// Auto-resolves whether offline download is enabled for the active route/page
   /// from `Get.arguments` (`offlineDownload`) or matching nodes in `TreeService`.
   static bool isCurrentRouteOfflineEnabled({String? title}) {
     final args = Get.arguments;
-    bool explicitFlag = false;
+    bool? explicitFlag;
+    int nodeId = 0;
     final List<String> kws = [];
     String? argTitle = title;
     if (args is Map) {
-      explicitFlag = args['offlineDownload'] == true;
+      if (args.containsKey('offlineDownload') && args['offlineDownload'] != null) {
+        explicitFlag = _isTruthyFlag(args['offlineDownload']);
+      }
+      nodeId = int.tryParse((args['nodeId'] ?? args['id'] ?? 0).toString()) ?? 0;
       if (args['title'] != null && args['title'].toString().trim().isNotEmpty) {
         argTitle = args['title'].toString().trim();
       }
@@ -221,13 +231,13 @@ class SectionOfflineStore {
         }
       }
     }
+    if (explicitFlag != null) return explicitFlag;
     final routeName = Get.currentRoute.trim().replaceFirst(RegExp(r'^/'), '');
     if (routeName == 'offlineDownloads' || routeName == 'home' || routeName == 'login') {
       return false;
     }
     return isNodeOfflineEnabled(
-      explicitFlag: explicitFlag,
-      navHints: routeName.isNotEmpty ? <String>[routeName] : const <String>[],
+      nodeId: nodeId,
       title: argTitle,
       keywords: kws,
     );

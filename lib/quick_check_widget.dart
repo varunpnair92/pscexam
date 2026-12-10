@@ -360,8 +360,8 @@ class _QuickCheckSectionWidgetState extends State<QuickCheckSectionWidget> {
     }
 
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 10),
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+      margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),

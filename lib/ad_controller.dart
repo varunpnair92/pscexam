@@ -117,6 +117,10 @@ class AdController extends GetxController {
       return const {'show': false, 'format': 'banner'};
     }
 
+    if (explicitShow == false) {
+      return const {'show': false, 'format': 'banner'};
+    }
+
     if (item != null) {
       final bool show = auth.canShowAdsForNode(item);
       if (show) {
@@ -129,6 +133,13 @@ class AdController extends GetxController {
       return {'show': true, 'format': fmt.isEmpty ? 'banner' : fmt};
     }
 
+    final int targetId = nodeId > 0
+        ? nodeId
+        : (item is Map ? (int.tryParse((item['id'] ?? 0).toString()) ?? 0) : 0);
+    if (item is Map && targetId <= 0 && item.containsKey('should_show_ad')) {
+      return const {'show': false, 'format': 'banner'};
+    }
+
     if (!Get.isRegistered<TreeService>()) {
       return const {'show': false, 'format': 'banner'};
     }
@@ -138,9 +149,6 @@ class AdController extends GetxController {
       return const {'show': false, 'format': 'banner'};
     }
 
-    final int targetId = nodeId > 0
-        ? nodeId
-        : (item is Map ? (int.tryParse((item['id'] ?? 0).toString()) ?? 0) : 0);
     final String cleanTitle = (title ?? '').trim().toLowerCase();
     final Set<String> hintSet = navHints
         .map((e) => e.trim().toLowerCase().replaceFirst(RegExp(r'^/'), ''))
@@ -151,7 +159,7 @@ class AdController extends GetxController {
         .where((e) => e.isNotEmpty)
         .toSet();
 
-    Map<String, dynamic>? walk(
+    Map<String, dynamic>? walkById(
       List nodes,
       bool ancestorShow,
       String ancestorFormat,
@@ -160,17 +168,46 @@ class AdController extends GetxController {
         if (raw is! Map) continue;
         final bool selfShow = auth.canShowAdsForNode(raw);
         final String selfFormat = auth.resolveNodeAdFormat(raw);
+        final bool effectiveShow = selfShow || ancestorShow;
+        final String effectiveFormat = selfShow ? selfFormat : ancestorFormat;
+        final int nid = int.tryParse((raw['id'] ?? 0).toString()) ?? 0;
 
+        if (nid == targetId) {
+          return effectiveShow
+              ? {'show': true, 'format': effectiveFormat}
+              : const {'show': false, 'format': 'banner'};
+        }
+        if (raw['children'] is List && (raw['children'] as List).isNotEmpty) {
+          final found =
+              walkById(raw['children'] as List, effectiveShow, effectiveFormat);
+          if (found != null) return found;
+        }
+      }
+      return null;
+    }
+
+    if (targetId > 0) {
+      return walkById(tree, false, 'banner') ??
+          const {'show': false, 'format': 'banner'};
+    }
+
+    // Only dedicated home root markers can match via hintSet; generic
+    // navigation values like 'studyFull' or 'syllabusstudy' must never leak ads
+    // from one node onto unrelated nodes.
+    final bool isHomeLookup = hintSet.contains('home') || hintSet.contains('apphome');
+
+    Map<String, dynamic>? walkByNameOrKw(
+      List nodes,
+      bool ancestorShow,
+      String ancestorFormat,
+    ) {
+      for (final raw in nodes) {
+        if (raw is! Map) continue;
+        final bool selfShow = auth.canShowAdsForNode(raw);
+        final String selfFormat = auth.resolveNodeAdFormat(raw);
         final bool effectiveShow = selfShow || ancestorShow;
         final String effectiveFormat = selfShow ? selfFormat : ancestorFormat;
 
-        final int nid = int.tryParse((raw['id'] ?? 0).toString()) ?? 0;
-        final String nav = (raw['navigation'] ?? '')
-            .toString()
-            .trim()
-            .toLowerCase()
-            .replaceFirst(RegExp(r'^/'), '');
-        final String url = (raw['url'] ?? '').toString().trim().toLowerCase();
         final String name = (raw['name'] ?? '').toString().trim().toLowerCase();
         final List<String> nodeKws = (raw['keywords'] is List)
             ? (raw['keywords'] as List)
@@ -180,12 +217,7 @@ class AdController extends GetxController {
             : <String>[];
 
         if (effectiveShow) {
-          if (targetId > 0 && nid == targetId) {
-            return {'show': true, 'format': effectiveFormat};
-          }
-          if (hintSet.isNotEmpty &&
-              (hintSet.contains(nav) ||
-                  hintSet.any((h) => h.length >= 4 && url.contains(h)))) {
+          if (isHomeLookup && (name == 'home' || name == 'apphome')) {
             return {'show': true, 'format': effectiveFormat};
           }
           if (cleanTitle.isNotEmpty && name == cleanTitle) {
@@ -198,14 +230,16 @@ class AdController extends GetxController {
         }
 
         if (raw['children'] is List && (raw['children'] as List).isNotEmpty) {
-          final found = walk(raw['children'] as List, effectiveShow, effectiveFormat);
+          final found = walkByNameOrKw(
+              raw['children'] as List, effectiveShow, effectiveFormat);
           if (found != null) return found;
         }
       }
       return null;
     }
 
-    return walk(tree, false, 'banner') ?? const {'show': false, 'format': 'banner'};
+    return walkByNameOrKw(tree, false, 'banner') ??
+        const {'show': false, 'format': 'banner'};
   }
 
   /// Triggers an AdMob interstitial if enabled for the node/user and off cooldown.
@@ -289,11 +323,8 @@ class AdController extends GetxController {
       return args;
     }
 
-    final currentArgs = Get.arguments;
-    final bool inheritedShow = parentShouldShow ||
-        (currentArgs is Map && currentArgs['shouldShowAd'] == true);
-    final String? inheritedFormat = parentFormat ??
-        (currentArgs is Map ? currentArgs['adFormat']?.toString() : null);
+    final bool inheritedShow = parentShouldShow;
+    final String? inheritedFormat = parentShouldShow ? parentFormat : null;
 
     final cfg = AdController.instance.resolveNodeAdConfig(
       item: item,
@@ -451,8 +482,10 @@ class NodeAdBanner extends StatelessWidget {
       if (useCurrentRouteArgs) {
         final args = Get.arguments;
         if (args is Map) {
-          if (args['shouldShowAd'] == true) {
-            argShow = true;
+          if (args.containsKey('shouldShowAd') && args['shouldShowAd'] != null) {
+            argShow = (args['shouldShowAd'] == true ||
+                args['shouldShowAd'] == 1 ||
+                args['shouldShowAd'] == 'true');
           }
           if (args['adFormat'] != null) {
             argFmt = args['adFormat'].toString();

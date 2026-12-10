@@ -21,9 +21,8 @@ class StudyPage extends StatelessWidget {
       () => Scaffold(
         backgroundColor: AppTheme.background,
         bottomNavigationBar: NodeAdBanner(
-          explicitShow: controller.shouldShowAd.value ? true : null,
+          explicitShow: controller.shouldShowAd.value,
           explicitFormat: controller.adFormat.value,
-          navHints: const ['STUDY', 'studyFull'],
           title: controller.keys.isNotEmpty ? controller.keys.last : 'Study',
           nodeId: controller.currentNodeId.value,
         ),

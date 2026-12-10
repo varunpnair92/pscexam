@@ -224,7 +224,7 @@ class _BoosterStoryWidgetState extends State<BoosterStoryWidget>
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
         crossAxisSpacing: 12,
@@ -300,11 +300,11 @@ class _BoosterStoryWidgetState extends State<BoosterStoryWidget>
       final bool isCollapse = orient == 'collapse';
 
       return Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        padding: EdgeInsets.only(top: 14, bottom: isCollapse ? 2 : 12),
+        margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+        padding: EdgeInsets.only(top: 10, bottom: isCollapse ? 2 : 10),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: const Color(0xFF1B8A4E).withOpacity(0.15),
             width: 1.5,
@@ -325,7 +325,7 @@ class _BoosterStoryWidgetState extends State<BoosterStoryWidget>
             children: [
               if (ctrl.boosterSectionName.value.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(left: 16, bottom: 8),
+                  padding: const EdgeInsets.only(left: 12, bottom: 6),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(

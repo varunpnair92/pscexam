@@ -30,10 +30,12 @@ class KeywordSearchController extends GetxController {
     final args = Get.arguments;
     nodeId.value = (args is Map) ? (int.tryParse((args['nodeId'] ?? args['id'] ?? 0).toString()) ?? 0) : 0;
     offlineDownloadEnabled.value = SectionOfflineStore.isNodeOfflineEnabled(
-      explicitFlag: (args is Map) && args['offlineDownload'] == true,
-      navHints: const ['keywordSearch', 'keywordsearch'],
+      explicitFlag: (args is Map && args.containsKey('offlineDownload') && args['offlineDownload'] != null)
+          ? (args['offlineDownload'] == true)
+          : null,
       title: (args is Map && args['title'] != null) ? args['title'].toString() : 'Keyword Search',
       keywords: (args is Map && args['keyword'] != null) ? [args['keyword'].toString()] : const <String>[],
+      nodeId: nodeId.value,
     );
     if (args != null && args["keyword"] != null) {
       String rawKw = args["keyword"].toString();

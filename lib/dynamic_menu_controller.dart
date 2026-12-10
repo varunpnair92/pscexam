@@ -38,9 +38,10 @@ class DynamicMenuController extends GetxController {
 
     if (Get.isRegistered<AdController>()) {
       final cfg = AdController.instance.resolveNodeAdConfig(
-        explicitShow: args is Map && args['shouldShowAd'] == true ? true : null,
+        explicitShow: args is Map && args.containsKey('shouldShowAd') && args['shouldShowAd'] != null
+            ? (args['shouldShowAd'] == true)
+            : null,
         explicitFormat: args is Map ? args['adFormat']?.toString() : null,
-        navHints: [if (currentNav.isNotEmpty) currentNav, 'dynamicMenu'],
         title: title,
         nodeId: args is Map ? (int.tryParse((args['nodeId'] ?? args['id'] ?? 0).toString()) ?? 0) : 0,
       );

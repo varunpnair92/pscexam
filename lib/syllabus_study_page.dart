@@ -205,6 +205,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
   String _requestedTitle = 'Syllabus Book';
   String _requestedKeyword = '';
   int? _requestedKid;
+  bool _offlineEnabled = false;
   bool _isOfflineSaved = false;
   bool _isDownloadingOffline = false;
 
@@ -243,6 +244,9 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     _requestedKeyword = kw;
     _requestedKid = kid;
     _requestedTitle = rawTitle.isNotEmpty ? rawTitle : (kw.isNotEmpty ? kw : 'Syllabus Book');
+    _offlineEnabled = SectionOfflineStore.isCurrentRouteOfflineEnabled(
+      title: _requestedTitle,
+    );
 
     _fetchSyllabusBook();
   }
@@ -974,9 +978,14 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
 
     return SpotlightTourHost(
       tourKey: 'syllabus_study',
-      keyNames: const ['bookSearch', 'filterPills', 'offlineBtn', 'mockBtn'],
-      stepsBuilder: (_) => const [
-        SpotlightStep(
+      keyNames: [
+        'bookSearch',
+        'filterPills',
+        if (_offlineEnabled) 'offlineBtn',
+        'mockBtn',
+      ],
+      stepsBuilder: (_) => [
+        const SpotlightStep(
           keyName: 'bookSearch',
           title: '1. Search Chapters & Lessons',
           description:
@@ -984,7 +993,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
           tapHint: 'Search Book!',
           borderRadius: 16,
         ),
-        SpotlightStep(
+        const SpotlightStep(
           keyName: 'filterPills',
           title: '2. Filter & Build Mini Test',
           description:
@@ -992,15 +1001,16 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
           tapHint: 'Filter / Mini Test',
           borderRadius: 14,
         ),
-        SpotlightStep(
-          keyName: 'offlineBtn',
-          title: '3. Download Whole Book Offline',
-          description:
-              'Tap this download icon to save lessons & MCQs on your phone for offline reading without internet.',
-          tapHint: 'Save Offline!',
-          borderRadius: 20,
-        ),
-        SpotlightStep(
+        if (_offlineEnabled)
+          const SpotlightStep(
+            keyName: 'offlineBtn',
+            title: '3. Download Whole Book Offline',
+            description:
+                'Tap this download icon to save lessons & MCQs on your phone for offline reading without internet.',
+            tapHint: 'Save Offline!',
+            borderRadius: 20,
+          ),
+        const SpotlightStep(
           keyName: 'mockBtn',
           title: '4. Launch Instant Course Mock Test',
           description:
@@ -1172,7 +1182,7 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
               ],
             ),
           ),
-          if (_rawChapters.isNotEmpty && _rootId > 0) ...[
+          if (_offlineEnabled && _rawChapters.isNotEmpty && _rootId > 0) ...[
             IconButton(
               key: tourKeys['offlineBtn'],
               tooltip: _isOfflineSaved ? 'Saved Offline (Tap to Update)' : 'Download Offline Pack',

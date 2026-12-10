@@ -37,10 +37,12 @@ class KeywordSummaryController extends GetxController {
       if (args is Map) {
         nodeId.value = int.tryParse((args['nodeId'] ?? args['id'] ?? 0).toString()) ?? 0;
         offlineDownloadEnabled.value = SectionOfflineStore.isNodeOfflineEnabled(
-          explicitFlag: args['offlineDownload'] == true,
-          navHints: const ['keywordSummary', 'keywordsummary'],
+          explicitFlag: args.containsKey('offlineDownload') && args['offlineDownload'] != null
+              ? (args['offlineDownload'] == true)
+              : null,
           title: (args['title'] ?? args['keyword'] ?? 'Summary').toString(),
           keywords: args['keyword'] != null ? [args['keyword'].toString()] : const <String>[],
+          nodeId: nodeId.value,
         );
         String? kw = args["keyword"]?.toString();
         int? kid = args["kid"] != null ? int.tryParse(args["kid"].toString()) : null;

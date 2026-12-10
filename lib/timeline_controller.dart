@@ -44,10 +44,12 @@ class TimelineController extends GetxController {
       searchCtrl.text = initialKeyword;
       currentKeyword.value = initialKeyword;
       offlineDownloadEnabled.value = SectionOfflineStore.isNodeOfflineEnabled(
-        explicitFlag: args['offlineDownload'] == true,
-        navHints: const ['timeline', 'keywordtimeline'],
+        explicitFlag: args.containsKey('offlineDownload') && args['offlineDownload'] != null
+            ? (args['offlineDownload'] == true)
+            : null,
         title: pageTitle.value,
         keywords: [initialKeyword],
+        nodeId: nodeId.value,
       );
       fetchTimeline(initialKeyword);
     } else {
@@ -57,9 +59,11 @@ class TimelineController extends GetxController {
       timelineYears.clear();
       errorMessage.value = "";
       offlineDownloadEnabled.value = SectionOfflineStore.isNodeOfflineEnabled(
-        explicitFlag: args['offlineDownload'] == true,
-        navHints: const ['timeline', 'keywordtimeline'],
+        explicitFlag: args.containsKey('offlineDownload') && args['offlineDownload'] != null
+            ? (args['offlineDownload'] == true)
+            : null,
         title: pageTitle.value,
+        nodeId: nodeId.value,
       );
     }
   }

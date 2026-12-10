@@ -258,11 +258,11 @@ class _DynamicStoryWidgetState extends State<DynamicStoryWidget>
     final bool isCollapse = orient == 'collapse';
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: EdgeInsets.only(top: 14, bottom: isCollapse ? 2 : 12),
+      margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+      padding: EdgeInsets.only(top: 10, bottom: isCollapse ? 2 : 10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: const Color(0xFF1B8A4E).withOpacity(0.15),
           width: 1.5,
@@ -284,7 +284,7 @@ class _DynamicStoryWidgetState extends State<DynamicStoryWidget>
           children: [
             if (widget.title.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(left: 16, bottom: 12),
+                padding: const EdgeInsets.only(left: 12, bottom: 8),
                 child: Text(
                   widget.title.toUpperCase(),
                   style: const TextStyle(
@@ -297,7 +297,7 @@ class _DynamicStoryWidgetState extends State<DynamicStoryWidget>
               ),
             if (isFixed)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: _buildFixedGrid(widget.items, context),
               )
             else if (isCollapse) ...[

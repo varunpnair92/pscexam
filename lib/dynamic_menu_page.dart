@@ -19,9 +19,8 @@ class DynamicMenuPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppTheme.background,
       bottomNavigationBar: Obx(() => NodeAdBanner(
-        explicitShow: ctrl.shouldShowAd.value ? true : null,
+        explicitShow: ctrl.shouldShowAd.value,
         explicitFormat: ctrl.adFormat.value,
-        navHints: [if (ctrl.currentNav.isNotEmpty) ctrl.currentNav, 'dynamicMenu'],
         title: ctrl.keys.isNotEmpty ? ctrl.keys.last : null,
       )),
       body: Stack(

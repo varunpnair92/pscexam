@@ -154,6 +154,8 @@ class ExamMenuController extends GetxController {
         'title': name,
         'keywords': keywords,
         if (keywords.isNotEmpty) 'keyword': keywords.last,
+        'offlineDownload': itemOffline,
+        'nodeId': itemNodeId,
       }, item));
       return;
     }

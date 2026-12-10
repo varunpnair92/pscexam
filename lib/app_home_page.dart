@@ -94,10 +94,10 @@ class AppHomePage extends StatelessWidget {
           child: Stack(
             children: [
               Container(
-                margin: const EdgeInsets.all(12),
+                margin: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: isDark ? const Color(0xFF1E1E1E) : _bg,
-                  borderRadius: BorderRadius.circular(28),
+                  borderRadius: BorderRadius.circular(26),
                   border: Border.all(color: _green1.withOpacity(isDark ? 0.2 : 0.4), width: 2),
                 boxShadow: [
                   BoxShadow(
@@ -109,7 +109,7 @@ class AppHomePage extends StatelessWidget {
                 ],
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(26),
+                borderRadius: BorderRadius.circular(24),
                 child: Obx(() {
                   if (ctrl.isLoading.value) {
                     return const Center(child: PSCLoadingLogo(size: 80));
@@ -119,10 +119,10 @@ class AppHomePage extends StatelessWidget {
                     slivers: [
                       _buildSliverAppBar(tourKeys, replayTour),
                       SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
                         sliver: SliverList(
                           delegate: SliverChildListDelegate([
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 6),
                             const NewsTickerWidget(), // 📰 Flash News
                             const SizedBox(height: 4),
                             ..._buildUpperDynamicSections(ctrl),
@@ -130,12 +130,12 @@ class AppHomePage extends StatelessWidget {
                             _resumeCard(), // 🔥 Premium Green Resume Card
                             const SizedBox(height: 4),
                             _imageSlider(),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 10),
                             _examStatsSection(),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 12),
                             ..._buildLowerDynamicSections(ctrl),
                             _boxedSection(child: _quickActions(tourKeys)),
-                            const SizedBox(height: 32),
+                            const SizedBox(height: 76),
                           ]),
                         ),
                       ),
@@ -194,7 +194,7 @@ class AppHomePage extends StatelessWidget {
         {
           'app_order': ctrl.attemptOrder.value,
           'widget': Padding(
-            padding: const EdgeInsets.only(bottom: 20),
+            padding: const EdgeInsets.only(bottom: 10),
             child: DynamicStoryWidget(
               title: ctrl.attemptSectionName.value,
               orientation: ctrl.attemptOrientation.value,
@@ -206,13 +206,13 @@ class AppHomePage extends StatelessWidget {
         {
           'app_order': ctrl.examOrder.value,
           'widget': Padding(
-            padding: const EdgeInsets.only(bottom: 20),
+            padding: const EdgeInsets.only(bottom: 10),
             child: _boxedSection(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _sectionTitle(ctrl.examSectionName.value),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   _examCategoriesGrid(),
                 ],
               ),
@@ -961,10 +961,10 @@ class AppHomePage extends StatelessWidget {
   Widget _boxedSection({required Widget child}) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: _surface,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: _green1.withOpacity(0.12), width: 1.5),
         boxShadow: [
           BoxShadow(

@@ -147,16 +147,19 @@ class StudyController extends GetxController {
     keys.add(title);
     currentNodeId.value = int.tryParse((args["nodeId"] ?? args["id"] ?? 0).toString()) ?? 0;
     offlineDownloadEnabled.value = SectionOfflineStore.isNodeOfflineEnabled(
-      explicitFlag: args["offlineDownload"] == true,
-      navHints: const ['studyFull', 'STUDY'],
+      explicitFlag: args.containsKey("offlineDownload") && args["offlineDownload"] != null
+          ? (args["offlineDownload"] == true)
+          : null,
       title: title,
       keywords: kws,
+      nodeId: currentNodeId.value,
     );
     if (Get.isRegistered<AdController>()) {
       final adCfg = AdController.instance.resolveNodeAdConfig(
-        explicitShow: args["shouldShowAd"] == true ? true : null,
+        explicitShow: args.containsKey("shouldShowAd") && args["shouldShowAd"] != null
+            ? (args["shouldShowAd"] == true)
+            : null,
         explicitFormat: args["adFormat"]?.toString(),
-        navHints: const ['studyFull', 'STUDY'],
         title: title,
         keywords: kws,
         nodeId: currentNodeId.value,
@@ -355,8 +358,8 @@ class StudyController extends GetxController {
       currentNodeId.value = int.tryParse(((studyNode ?? rootNode)?['id'] ?? 0).toString()) ?? 0;
       offlineDownloadEnabled.value = SectionOfflineStore.isNodeOfflineEnabled(
         item: studyNode ?? rootNode,
-        navHints: const ['STUDY', 'studyFull'],
         title: topTitle,
+        nodeId: currentNodeId.value,
       );
       if (offlineDownloadEnabled.value) {
         for (final ch in children) {
@@ -368,7 +371,6 @@ class StudyController extends GetxController {
       if (Get.isRegistered<AdController>()) {
         final studyAdCfg = AdController.instance.resolveNodeAdConfig(
           item: studyNode ?? rootNode,
-          navHints: const ['STUDY', 'studyFull'],
           title: topTitle,
           nodeId: currentNodeId.value,
         );

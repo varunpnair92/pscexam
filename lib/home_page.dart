@@ -114,80 +114,87 @@ class HomePage extends StatelessWidget {
       {'label': 'Profile', 'icon': Icons.person_outline_rounded, 'activeIcon': Icons.person_rounded},
     ];
 
-    return Container(
-      margin: const EdgeInsets.only(left: 12, right: 12, bottom: 15),
-      height: 70,
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(35), // Pure pill/oval shape
-        boxShadow: [
-          BoxShadow(
-            color: shadowColor,
-            blurRadius: 20,
-            offset: const Offset(0, 5),
+    return SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.only(left: 24, right: 24, bottom: 16),
+        height: 56,
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(
+            color: primaryGreen.withOpacity(isDark ? 0.25 : 0.16),
+            width: 1,
           ),
-        ],
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          double itemWidth = constraints.maxWidth / navItems.length;
-          
-          return Stack(
-            children: [
-              // 🧪 The Sliding Pill Background
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 350),
-                curve: Curves.easeInOutCubic,
-                left: (index.value * itemWidth) + (itemWidth * 0.15),
-                top: 8,
-                child: Container(
-                  width: itemWidth * 0.7,
-                  height: 38, // Pill height
-                  decoration: BoxDecoration(
-                    color: bgGreen,
-                    borderRadius: BorderRadius.circular(19),
+          boxShadow: [
+            BoxShadow(
+              color: shadowColor,
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            double itemWidth = constraints.maxWidth / navItems.length;
+            
+            return Stack(
+              children: [
+                // 🧪 The Sliding Pill Background
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 350),
+                  curve: Curves.easeInOutCubic,
+                  left: (index.value * itemWidth) + (itemWidth * 0.14),
+                  top: 6,
+                  child: Container(
+                    width: itemWidth * 0.72,
+                    height: 44, // Pill height
+                    decoration: BoxDecoration(
+                      color: bgGreen,
+                      borderRadius: BorderRadius.circular(22),
+                    ),
                   ),
                 ),
-              ),
-              
-              // 🏷️ The Icons and Labels
-              Row(
-                children: List.generate(navItems.length, (i) {
-                  bool isActive = index.value == i;
-                  return Expanded(
-                    child: GestureDetector(
-                      onTap: () => index.value = i,
-                      behavior: HitTestBehavior.opaque,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          AnimatedScale(
-                            scale: isActive ? 1.05 : 1.0,
-                            duration: const Duration(milliseconds: 200),
-                            child: Icon(
-                              isActive ? navItems[i]['activeIcon'] : navItems[i]['icon'],
-                              color: isActive ? primaryGreen : inactiveColor,
-                              size: 24,
+                
+                // 🏷️ The Icons and Labels
+                Row(
+                  children: List.generate(navItems.length, (i) {
+                    bool isActive = index.value == i;
+                    return Expanded(
+                      child: GestureDetector(
+                        onTap: () => index.value = i,
+                        behavior: HitTestBehavior.opaque,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            AnimatedScale(
+                              scale: isActive ? 1.05 : 1.0,
+                              duration: const Duration(milliseconds: 200),
+                              child: Icon(
+                                isActive ? navItems[i]['activeIcon'] : navItems[i]['icon'],
+                                color: isActive ? primaryGreen : inactiveColor,
+                                size: 20,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            navItems[i]['label'],
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
-                              color: isActive ? primaryGreen : inactiveColor,
+                            const SizedBox(height: 2),
+                            Text(
+                              navItems[i]['label'],
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
+                                color: isActive ? primaryGreen : inactiveColor,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  );
-                }),
-              ),
-            ],
-          );
-        },
+                    );
+                  }),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
