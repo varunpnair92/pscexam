@@ -4,6 +4,8 @@ import 'search_parent_navigation_controller.dart';
 import 'app_theme.dart';
 import 'ui_utils.dart';
 import 'page_guide_helper.dart';
+import 'syllabus_offline_store.dart';
+import 'auth_controller.dart';
 
 class SearchParentNavigationPage extends StatelessWidget {
   const SearchParentNavigationPage({super.key});
@@ -24,6 +26,22 @@ class SearchParentNavigationPage extends StatelessWidget {
                     title: controller.parentTitle.value,
                     onBack: () => Get.back(),
                     actions: [
+                      if (SectionOfflineStore.isNodeOfflineEnabled(
+                        explicitFlag: Get.arguments is Map && Get.arguments['offlineDownload'] == true,
+                        navHints: const ['searchParentNavigation', 'searchparentnavigation'],
+                        title: controller.parentTitle.value,
+                      ))
+                        OfflineDownloadButton(
+                          packType: 'search',
+                          title: controller.currentKeyword.value.isNotEmpty
+                              ? controller.currentKeyword.value
+                              : controller.parentTitle.value,
+                          keywords: controller.currentKeyword.value.isNotEmpty
+                              ? [controller.currentKeyword.value]
+                              : const <String>[],
+                          rootKeyword: AuthController.instance.selectedCourseName.value.trim(),
+                          route: '/searchParentNavigation',
+                        ),
                       PageGuideHelper.helpButton(context, PageGuides.searchParentNavigation),
                     ],
                   ),

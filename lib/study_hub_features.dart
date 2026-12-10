@@ -893,6 +893,7 @@ class OfflineDownloadsPage extends StatefulWidget {
 
 class _OfflineDownloadsPageState extends State<OfflineDownloadsPage> {
   List<Map<String, dynamic>> _packs = [];
+  List<Map<String, dynamic>> _sectionPacks = [];
   bool _loading = true;
 
   @override
@@ -902,17 +903,82 @@ class _OfflineDownloadsPageState extends State<OfflineDownloadsPage> {
   }
 
   Future<void> _load() async {
-    final list = await SyllabusOfflineStore.listSavedPacks();
+    final results = await Future.wait([
+      SyllabusOfflineStore.listSavedPacks(),
+      SectionOfflineStore.listSavedPacks(),
+    ]);
     if (mounted) {
       setState(() {
-        _packs = list;
+        _packs = results[0];
+        _sectionPacks = results[1];
         _loading = false;
       });
     }
   }
 
+  IconData _iconForType(String type) {
+    switch (type) {
+      case 'timeline':
+        return Icons.timeline_rounded;
+      case 'search':
+        return Icons.manage_search_rounded;
+      case 'today_in_history':
+        return Icons.history_edu_rounded;
+      default:
+        return Icons.menu_book_rounded;
+    }
+  }
+
+  void _openSectionPack(Map<String, dynamic> p) {
+    final type = (p['pack_type'] ?? 'study').toString();
+    final title = (p['title'] ?? 'Offline Pack').toString();
+    final kws = (p['keywords'] is List)
+        ? (p['keywords'] as List).map((e) => e.toString()).toList()
+        : <String>[];
+    final route = (p['route'] ?? '').toString();
+    if (type == 'timeline') {
+      Get.toNamed('/timeline', arguments: {
+        'title': title,
+        if (kws.isNotEmpty) 'keyword': kws.last,
+        'offlineDownload': true,
+      });
+      return;
+    }
+    if (type == 'today_in_history') {
+      Get.toNamed('/todayinhistory', arguments: {
+        'title': title,
+        if (kws.isNotEmpty) 'keyword': kws.last,
+        if (kws.isNotEmpty) 'keywords': kws,
+        'offlineDownload': true,
+      });
+      return;
+    }
+    if (type == 'search') {
+      if (route == '/keywordSummary' && kws.isNotEmpty) {
+        Get.toNamed('/keywordSummary', arguments: {
+          'keyword': kws.first,
+          'title': title,
+          'offlineDownload': true,
+        });
+      } else {
+        Get.toNamed('/keywordSearch', arguments: {
+          if (kws.isNotEmpty) 'keyword': kws.join(','),
+          'title': title,
+          'offlineDownload': true,
+        });
+      }
+      return;
+    }
+    Get.toNamed('/studyFull', arguments: {
+      'title': title,
+      'keywords': kws.isNotEmpty ? kws : [title],
+      'offlineDownload': true,
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final bool isEmpty = _packs.isEmpty && _sectionPacks.isEmpty;
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
@@ -933,48 +999,92 @@ class _OfflineDownloadsPageState extends State<OfflineDownloadsPage> {
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
-                : _packs.isEmpty
+                : isEmpty
                     ? const Center(
                         child: Padding(
                           padding: EdgeInsets.all(24),
                           child: Text(
-                            'No offline syllabus packs saved yet.\nOpen any course in Syllabus Study and tap the Download icon to read offline!',
+                            'No offline packs saved yet.\nTap the Download icon in Syllabus Study, Study, Timeline, or Search to read offline!',
                             textAlign: TextAlign.center,
                           ),
                         ),
                       )
-                    : ListView.builder(
+                    : ListView(
                         padding: const EdgeInsets.all(16),
-                        itemCount: _packs.length,
-                        itemBuilder: (_, i) {
-                          final p = _packs[i];
-                          final rid = int.tryParse((p['root_id'] ?? 0).toString()) ?? 0;
-                          final kw = (p['root_keyword'] ?? 'Course').toString();
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            child: ListTile(
-                              leading: const CircleAvatar(
-                                backgroundColor: Color(0xFFECFDF5),
-                                child: Icon(Icons.offline_pin_rounded, color: AppTheme.primary),
+                        children: [
+                          if (_packs.isNotEmpty) ...[
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 8),
+                              child: Text(
+                                'Syllabus Books',
+                                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: AppTheme.textMid),
                               ),
-                              title: Text(kw, style: const TextStyle(fontWeight: FontWeight.w800)),
-                              subtitle: Text('${p['topics_count'] ?? 0} lessons saved locally'),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626)),
-                                onPressed: () async {
-                                  await SyllabusOfflineStore.removePack(rid);
-                                  _load();
-                                },
-                              ),
-                              onTap: () => Get.toNamed('/syllabusstudy', arguments: {
-                                'title': kw,
-                                'keyword': kw,
-                                'kid': rid,
-                              }),
                             ),
-                          );
-                        },
+                            ..._packs.map((p) {
+                              final rid = int.tryParse((p['root_id'] ?? 0).toString()) ?? 0;
+                              final kw = (p['root_keyword'] ?? 'Course').toString();
+                              return Card(
+                                margin: const EdgeInsets.only(bottom: 10),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                child: ListTile(
+                                  leading: const CircleAvatar(
+                                    backgroundColor: Color(0xFFECFDF5),
+                                    child: Icon(Icons.offline_pin_rounded, color: AppTheme.primary),
+                                  ),
+                                  title: Text(kw, style: const TextStyle(fontWeight: FontWeight.w800)),
+                                  subtitle: Text('${p['topics_count'] ?? 0} lessons saved locally'),
+                                  trailing: IconButton(
+                                    icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626)),
+                                    onPressed: () async {
+                                      await SyllabusOfflineStore.removePack(rid);
+                                      _load();
+                                    },
+                                  ),
+                                  onTap: () => Get.toNamed('/syllabusstudy', arguments: {
+                                    'title': kw,
+                                    'keyword': kw,
+                                    'kid': rid,
+                                  }),
+                                ),
+                              );
+                            }),
+                          ],
+                          if (_sectionPacks.isNotEmpty) ...[
+                            const Padding(
+                              padding: EdgeInsets.only(top: 6, bottom: 8),
+                              child: Text(
+                                'Saved Sections (Study, Timeline & Search)',
+                                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: AppTheme.textMid),
+                              ),
+                            ),
+                            ..._sectionPacks.map((p) {
+                              final pid = (p['pack_id'] ?? '').toString();
+                              final type = (p['pack_type'] ?? 'study').toString();
+                              final title = (p['title'] ?? 'Offline Pack').toString();
+                              final itemsCount = p['items_count'] ?? 0;
+                              return Card(
+                                margin: const EdgeInsets.only(bottom: 10),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                child: ListTile(
+                                  leading: CircleAvatar(
+                                    backgroundColor: const Color(0xFFECFDF5),
+                                    child: Icon(_iconForType(type), color: AppTheme.primary),
+                                  ),
+                                  title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+                                  subtitle: Text('${type.replaceAll('_', ' ').toUpperCase()} • $itemsCount items saved offline'),
+                                  trailing: IconButton(
+                                    icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626)),
+                                    onPressed: () async {
+                                      await SectionOfflineStore.removePack(pid);
+                                      _load();
+                                    },
+                                  ),
+                                  onTap: () => _openSectionPack(p),
+                                ),
+                              );
+                            }),
+                          ],
+                        ],
                       ),
           ),
         ],

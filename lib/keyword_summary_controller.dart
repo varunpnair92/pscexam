@@ -3,10 +3,13 @@ import 'package:get/get.dart';
 import 'api_client.dart';
 import 'app_config.dart';
 import 'summary_card_model.dart';
+import 'syllabus_offline_store.dart';
 
 class KeywordSummaryController extends GetxController {
   var isLoading = false.obs;
   var errorMessage = "".obs;
+  var offlineDownloadEnabled = false.obs;
+  var nodeId = 0.obs;
 
   // ─── Data State ───
   var keywordId = 0.obs;
@@ -32,6 +35,13 @@ class KeywordSummaryController extends GetxController {
     final args = Get.arguments;
     if (args != null) {
       if (args is Map) {
+        nodeId.value = int.tryParse((args['nodeId'] ?? args['id'] ?? 0).toString()) ?? 0;
+        offlineDownloadEnabled.value = SectionOfflineStore.isNodeOfflineEnabled(
+          explicitFlag: args['offlineDownload'] == true,
+          navHints: const ['keywordSummary', 'keywordsummary'],
+          title: (args['title'] ?? args['keyword'] ?? 'Summary').toString(),
+          keywords: args['keyword'] != null ? [args['keyword'].toString()] : const <String>[],
+        );
         String? kw = args["keyword"]?.toString();
         int? kid = args["kid"] != null ? int.tryParse(args["kid"].toString()) : null;
         if (kw != null && kw.trim().isNotEmpty) {
@@ -100,6 +110,11 @@ class KeywordSummaryController extends GetxController {
         }
         responseType.value = 'error';
       } else {
+        final offSum = await SectionOfflineStore.findSearchSummary(trimmed);
+        if (offSum != null) {
+          _applyDecodedData(offSum);
+          return;
+        }
         try {
           final decoded = jsonDecode(utf8.decode(res.bodyBytes));
           errorMessage.value = decoded['error'] ?? "Failed to load summary (${res.statusCode})";
@@ -109,6 +124,11 @@ class KeywordSummaryController extends GetxController {
         responseType.value = 'error';
       }
     } catch (e) {
+      final offSum = await SectionOfflineStore.findSearchSummary(trimmed);
+      if (offSum != null) {
+        _applyDecodedData(offSum);
+        return;
+      }
       errorMessage.value = "Network error: Unable to fetch summary. Please check your connection.";
       responseType.value = 'error';
     } finally {

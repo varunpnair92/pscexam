@@ -9,6 +9,7 @@ import 'news_controller.dart';
 import 'test_controller.dart';
 import 'exam_model.dart';
 import 'tree_service.dart'; // 🔥 Import TreeService
+import 'syllabus_offline_store.dart';
 
 class HomeController extends GetxController {
   // ─── Node tree data ───────────────────────────────────────────
@@ -445,6 +446,11 @@ class HomeController extends GetxController {
     final url = (item['url'] ?? '').toString().trim();
     final children = item['children'];
     final name = (item['name'] ?? 'Browse').toString();
+    final bool itemOffline = SectionOfflineStore.isNodeOfflineEnabled(
+      item: item,
+      title: name,
+    );
+    final int itemNodeId = int.tryParse((item['id'] ?? 0).toString()) ?? 0;
 
     // 0. EXPLICIT NAVIGATION TARGETS (Priority)
     if (nav.toLowerCase() == 'exambattle' || nav.toLowerCase() == '/exambattle') {
@@ -474,7 +480,12 @@ class HomeController extends GetxController {
       } else if (item["keyword"] != null) {
         keywords = [item["keyword"].toString()];
       }
-      Map<String, dynamic> args = {'title': name, 'endpoint': url};
+      Map<String, dynamic> args = {
+        'title': name,
+        'endpoint': url,
+        'offlineDownload': itemOffline,
+        'nodeId': itemNodeId,
+      };
       if (keywords.isNotEmpty) {
         String kw = keywords.last.trim();
         if (kw.toLowerCase() != 'timeline' && kw.toLowerCase() != '/timeline') {
@@ -482,6 +493,40 @@ class HomeController extends GetxController {
         }
       }
       Get.toNamed('/timeline', arguments: args);
+      return;
+    }
+
+    if (nav.toLowerCase() == 'keywordsearch' || nav.toLowerCase() == '/keywordsearch') {
+      List<String> keywords = [];
+      if (item["keywords"] != null) {
+        keywords = List<String>.from(item["keywords"]);
+      } else if (item["keyword"] != null) {
+        keywords = [item["keyword"].toString()];
+      }
+      final String kw = keywords.isNotEmpty ? keywords.last.trim() : '';
+      Get.toNamed('/keywordSearch', arguments: {
+        if (kw.isNotEmpty && kw.toLowerCase() != 'search') 'keyword': kw,
+        'title': name,
+        'offlineDownload': itemOffline,
+        'nodeId': itemNodeId,
+      });
+      return;
+    }
+
+    if (nav.toLowerCase() == 'keywordsummary' || nav.toLowerCase() == '/keywordsummary') {
+      List<String> keywords = [];
+      if (item["keywords"] != null) {
+        keywords = List<String>.from(item["keywords"]);
+      } else if (item["keyword"] != null) {
+        keywords = [item["keyword"].toString()];
+      }
+      final String kw = keywords.isNotEmpty ? keywords.last.trim() : name;
+      Get.toNamed('/keywordSummary', arguments: {
+        'keyword': kw,
+        'title': name,
+        'offlineDownload': itemOffline,
+        'nodeId': itemNodeId,
+      });
       return;
     }
 
@@ -568,6 +613,8 @@ class HomeController extends GetxController {
         'title': name,
         'keywords': keywords,
         if (keywords.isNotEmpty) 'keyword': keywords.last,
+        'offlineDownload': itemOffline,
+        'nodeId': itemNodeId,
       });
       return;
     }
@@ -634,6 +681,8 @@ class HomeController extends GetxController {
         "title": name, 
         "keywords": keywords,
         "endpoint": url,
+        "offlineDownload": itemOffline,
+        "nodeId": itemNodeId,
         "rootKeyword": AuthController.instance.selectedCourseName.value.trim(),
         "hierarchyPath": [
           AuthController.instance.selectedCourseName.value.trim(),

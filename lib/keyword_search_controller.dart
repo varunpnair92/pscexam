@@ -1,11 +1,13 @@
-import 'dart:convert';
 import 'package:get/get.dart';
 import 'api_client.dart';
 import 'app_config.dart';
+import 'syllabus_offline_store.dart';
 
 class KeywordSearchController extends GetxController {
   var isLoading = false.obs;
   var questions = [].obs;
+  var offlineDownloadEnabled = false.obs;
+  var nodeId = 0.obs;
   
   // ─── History & Keywords Management ───
   var searchHistory = <String>[].obs;
@@ -26,6 +28,13 @@ class KeywordSearchController extends GetxController {
   void onInit() {
     super.onInit();
     final args = Get.arguments;
+    nodeId.value = (args is Map) ? (int.tryParse((args['nodeId'] ?? args['id'] ?? 0).toString()) ?? 0) : 0;
+    offlineDownloadEnabled.value = SectionOfflineStore.isNodeOfflineEnabled(
+      explicitFlag: (args is Map) && args['offlineDownload'] == true,
+      navHints: const ['keywordSearch', 'keywordsearch'],
+      title: (args is Map && args['title'] != null) ? args['title'].toString() : 'Keyword Search',
+      keywords: (args is Map && args['keyword'] != null) ? [args['keyword'].toString()] : const <String>[],
+    );
     if (args != null && args["keyword"] != null) {
       String rawKw = args["keyword"].toString();
       processSearchQuery(rawKw);
@@ -161,6 +170,21 @@ class KeywordSearchController extends GetxController {
             }
           }
         } catch (_) {}
+
+        if (desc.isEmpty || desc.toLowerCase() == 'null') {
+          final offSum = await SectionOfflineStore.findSearchSummary(cleanKw);
+          if (offSum != null) {
+            desc = (offSum['description'] ?? '').toString().trim();
+            if (summary.isEmpty) summary = (offSum['summary'] ?? '').toString().trim();
+            if (point.isEmpty) point = (offSum['point'] ?? '').toString().trim();
+            if (summaryLines.isEmpty && offSum['summary_lines'] is List) {
+              summaryLines = List<String>.from((offSum['summary_lines'] as List).map((e) => e.toString()));
+            }
+            if (pointByPoint.isEmpty && offSum['point_by_point'] is List) {
+              pointByPoint = List<dynamic>.from(offSum['point_by_point'] as List);
+            }
+          }
+        }
 
         if (desc.isEmpty || desc.toLowerCase() == 'null') {
           try {
@@ -305,14 +329,24 @@ class KeywordSearchController extends GetxController {
       );
 
       if (res.statusCode == 200) {
-        questions.value = jsonDecode(utf8.decode(res.bodyBytes));
+        questions.value = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
       } else {
-        questions.clear();
-        Get.snackbar("Error", "Failed to load results (${res.statusCode})");
+        final offQs = await SectionOfflineStore.findSearchQuestions(targetKeywords);
+        if (offQs != null && offQs.isNotEmpty) {
+          questions.value = offQs;
+        } else {
+          questions.clear();
+          Get.snackbar("Error", "Failed to load results (${res.statusCode})");
+        }
       }
     } catch (e) {
-      questions.clear();
-      Get.snackbar("Error", "Check your internet connection");
+      final offQs = await SectionOfflineStore.findSearchQuestions(targetKeywords);
+      if (offQs != null && offQs.isNotEmpty) {
+        questions.value = offQs;
+      } else {
+        questions.clear();
+        Get.snackbar("Error", "Check your internet connection");
+      }
     } finally {
       isLoading.value = false;
     }

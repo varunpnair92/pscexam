@@ -7,6 +7,7 @@ import 'read_mode_page.dart';
 import 'auth_controller.dart';
 import 'ui_utils.dart';
 import 'app_theme.dart';
+import 'syllabus_offline_store.dart';
 
 class StudyPage extends StatelessWidget {
   final StudyController controller = Get.put(StudyController());
@@ -30,6 +31,18 @@ class StudyPage extends StatelessWidget {
                   title: controller.keys.isNotEmpty ? controller.keys.last : "Study",
                   onBack: controller.keys.length > 1 ? controller.goBack : null,
                   actions: [
+                    if (controller.offlineDownloadEnabled.value)
+                      OfflineDownloadButton(
+                        packType: 'study',
+                        title: controller.keys.isNotEmpty ? controller.keys.last : 'Study',
+                        keywords: controller.showQuestions.value && controller.keys.isNotEmpty
+                            ? [controller.keys.last]
+                            : const <String>[],
+                        nodeId: controller.currentNodeId.value,
+                        rootKeyword: controller.rootKeyword.value,
+                        hierarchyPath: controller.activeHierarchyPath.toList(),
+                        route: '/studyFull',
+                      ),
                     if (controller.keys.isNotEmpty) ...[
                       IconButton(
                         icon: const Icon(Icons.chrome_reader_mode_rounded, color: AppTheme.primary),

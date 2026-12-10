@@ -5,6 +5,7 @@ import 'app_config.dart';
 import 'home_controller.dart';
 import 'test_controller.dart';
 import 'tree_service.dart'; // 🔥 Import TreeService
+import 'syllabus_offline_store.dart';
 
 class StudyController extends GetxController {
   /// FULL TREE
@@ -53,6 +54,8 @@ class StudyController extends GetxController {
   var isDirectLoad = false.obs;
   var initialTab = 0.obs;
   var isLoading = true.obs;
+  var offlineDownloadEnabled = false.obs;
+  var currentNodeId = 0.obs;
 
   @override
   void onInit() {
@@ -138,6 +141,13 @@ class StudyController extends GetxController {
 
     keys.clear();
     keys.add(title);
+    currentNodeId.value = int.tryParse((args["nodeId"] ?? args["id"] ?? 0).toString()) ?? 0;
+    offlineDownloadEnabled.value = SectionOfflineStore.isNodeOfflineEnabled(
+      explicitFlag: args["offlineDownload"] == true,
+      navHints: const ['studyFull', 'STUDY'],
+      title: title,
+      keywords: kws,
+    );
     if (args["initialTab"] != null) {
       initialTab.value = int.tryParse(args["initialTab"].toString()) ?? 0;
     } else {
@@ -326,6 +336,19 @@ class StudyController extends GetxController {
       items.value = children;
       keys.clear();
       keys.add(topTitle);
+      currentNodeId.value = int.tryParse(((studyNode ?? rootNode)?['id'] ?? 0).toString()) ?? 0;
+      offlineDownloadEnabled.value = SectionOfflineStore.isNodeOfflineEnabled(
+        item: studyNode ?? rootNode,
+        navHints: const ['STUDY', 'studyFull'],
+        title: topTitle,
+      );
+      if (offlineDownloadEnabled.value) {
+        for (final ch in children) {
+          if (ch is Map && ch['offline_download'] == null) {
+            ch['offline_download'] = true;
+          }
+        }
+      }
     } finally {
       isLoading.value = false;
     }
@@ -353,6 +376,13 @@ class StudyController extends GetxController {
 
     final String lowerNav = navigation.toLowerCase();
     final String itemUrl = (item["url"] ?? "").toString().trim();
+    final bool itemOffline = offlineDownloadEnabled.value ||
+        SectionOfflineStore.isNodeOfflineEnabled(
+          item: item,
+          title: (name ?? '').toString(),
+          keywords: kws.map((e) => e.toString()).toList(),
+        );
+    final int itemNodeId = int.tryParse((item["id"] ?? 0).toString()) ?? 0;
 
     if (lowerNav == "exambattle" || lowerNav == "/exambattle") {
       Get.toNamed("/exambattle");
@@ -377,6 +407,8 @@ class StudyController extends GetxController {
         "items": item["children"] ?? [],
         "title": name,
         "endpoint": itemUrl,
+        "offlineDownload": itemOffline,
+        "nodeId": itemNodeId,
       });
       return;
     }
@@ -386,6 +418,7 @@ class StudyController extends GetxController {
         "keyword": lastKeyword,
         "keywords": kws.isNotEmpty ? List<String>.from(kws) : [lastKeyword],
         "title": name,
+        "offlineDownload": itemOffline,
       });
       return;
     }
@@ -398,6 +431,39 @@ class StudyController extends GetxController {
         "keyword": lastKeyword,
         "keywords": kws.isNotEmpty ? List<String>.from(kws) : [lastKeyword],
         "title": name,
+        "offlineDownload": itemOffline,
+        "nodeId": itemNodeId,
+      });
+      return;
+    }
+
+    if (lowerNav == "timeline" || lowerNav == "/timeline") {
+      Get.toNamed("/timeline", arguments: {
+        "keyword": (lastKeyword.toLowerCase() != "timeline") ? lastKeyword : "",
+        "keywords": kws.isNotEmpty ? List<String>.from(kws) : <String>[],
+        "title": name,
+        "offlineDownload": itemOffline,
+        "nodeId": itemNodeId,
+      });
+      return;
+    }
+
+    if (lowerNav == "keywordsearch" || lowerNav == "/keywordsearch") {
+      Get.toNamed("/keywordSearch", arguments: {
+        if (explicitKeyword != null && explicitKeyword.toLowerCase() != "search") "keyword": explicitKeyword,
+        "title": name,
+        "offlineDownload": itemOffline,
+        "nodeId": itemNodeId,
+      });
+      return;
+    }
+
+    if (lowerNav == "keywordsummary" || lowerNav == "/keywordsummary") {
+      Get.toNamed("/keywordSummary", arguments: {
+        "keyword": lastKeyword,
+        "title": name,
+        "offlineDownload": itemOffline,
+        "nodeId": itemNodeId,
       });
       return;
     }
@@ -407,6 +473,7 @@ class StudyController extends GetxController {
         "keyword": lastKeyword,
         "keywords": kws.isNotEmpty ? List<String>.from(kws) : [lastKeyword],
         "title": name,
+        "offlineDownload": itemOffline,
       });
       return;
     }
@@ -417,6 +484,8 @@ class StudyController extends GetxController {
         if (item["children"] != null) "items": item["children"],
         "title": name,
         "parentNavigation": navigation,
+        "offlineDownload": itemOffline,
+        "nodeId": itemNodeId,
       });
       return;
     }
@@ -442,6 +511,8 @@ class StudyController extends GetxController {
       Get.toNamed("/searchParentNavigation", arguments: {
         "keyword": lastKeyword,
         "title": name,
+        "offlineDownload": itemOffline,
+        "nodeId": itemNodeId,
       });
       return;
     }
@@ -450,6 +521,8 @@ class StudyController extends GetxController {
       Get.toNamed("/parentNavigation", arguments: {
         "keyword": lastKeyword,
         "title": name,
+        "offlineDownload": itemOffline,
+        "nodeId": itemNodeId,
       });
       return;
     }
@@ -459,6 +532,8 @@ class StudyController extends GetxController {
         'endpoint': itemUrl,
         'title': name,
         'parentNavigation': navigation,
+        'offlineDownload': itemOffline,
+        'nodeId': itemNodeId,
       });
       return;
     }
@@ -486,6 +561,16 @@ class StudyController extends GetxController {
           }
         }
       }
+
+      if (itemOffline) {
+        for (var child in children) {
+          if (child is Map && child['offline_download'] == null) {
+            child['offline_download'] = true;
+          }
+        }
+      }
+      offlineDownloadEnabled.value = itemOffline;
+      currentNodeId.value = itemNodeId;
 
       stack.add(items.toList());
       items.assignAll(children);
@@ -536,6 +621,8 @@ class StudyController extends GetxController {
             "keywords": keywords,
             "rootKeyword": activeRoot,
             "hierarchyPath": hPath,
+            "offlineDownload": itemOffline,
+            "nodeId": itemNodeId,
           },
         );
       }
@@ -618,14 +705,30 @@ class StudyController extends GetxController {
       body["hierarchy_path"] = effectivePath;
     }
 
-    final res = await AppHttpClient.postJson(
-      Uri.parse(AppConfig.keywordQuestions),
-      body: body,
-      cacheTtl: const Duration(minutes: 15),
-    );
+    bool loadedOnline = false;
+    try {
+      final res = await AppHttpClient.postJson(
+        Uri.parse(AppConfig.keywordQuestions),
+        body: body,
+        cacheTtl: const Duration(minutes: 15),
+      );
 
-    if (res.statusCode == 200) {
-      questions.value = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
+      if (res.statusCode == 200) {
+        questions.value = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
+        loadedOnline = true;
+      }
+    } catch (_) {}
+
+    if (!loadedOnline) {
+      final offlineQs = await SectionOfflineStore.findSearchQuestions(keywords);
+      if (offlineQs != null && offlineQs.isNotEmpty) {
+        questions.value = offlineQs;
+      } else if (keywords.isNotEmpty) {
+        final offlineTopic = await SectionOfflineStore.findStudyTopic(keywords.last);
+        if (offlineTopic != null && offlineTopic['questions'] is List) {
+          questions.value = List<dynamic>.from(offlineTopic['questions']);
+        }
+      }
     }
   }
 
@@ -708,6 +811,26 @@ class StudyController extends GetxController {
           final cleaned = cleanText(rawDesc);
           if (cleaned.isNotEmpty && cleaned.toLowerCase() != 'null') {
             description.value = cleaned;
+          }
+        }
+      }
+
+      if (description.value.isEmpty && summary.value.isEmpty && pointByPointList.isEmpty) {
+        final offlineTopic = await SectionOfflineStore.findStudyTopic(cleanKw);
+        if (offlineTopic != null) {
+          final d = cleanText((offlineTopic['description'] ?? '').toString());
+          if (d.isNotEmpty && d.toLowerCase() != 'null') description.value = d;
+          final s = (offlineTopic['summary'] ?? '').toString().trim();
+          if (s.isNotEmpty && s.toLowerCase() != 'null') summary.value = s;
+          final pt = (offlineTopic['point'] ?? '').toString().trim();
+          if (pt.isNotEmpty && pt.toLowerCase() != 'null') point.value = pt;
+          if (offlineTopic['summary_lines'] is List) {
+            summaryLines.assignAll(
+              (offlineTopic['summary_lines'] as List).map((e) => e.toString()),
+            );
+          }
+          if (offlineTopic['point_by_point'] is List) {
+            pointByPointList.assignAll(offlineTopic['point_by_point'] as List);
           }
         }
       }

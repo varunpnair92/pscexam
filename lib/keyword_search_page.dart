@@ -8,6 +8,8 @@ import 'study_mode_page.dart';
 import 'read_mode_page.dart';
 import 'page_guide_helper.dart';
 import 'spotlight_tour.dart';
+import 'syllabus_offline_store.dart';
+import 'auth_controller.dart';
 
 class KeywordSearchPage extends StatelessWidget {
   final KeywordSearchController ctrl = Get.put(KeywordSearchController());
@@ -123,6 +125,24 @@ class KeywordSearchPage extends StatelessWidget {
         }),
         centerTitle: true,
         actions: [
+          Obx(() {
+            if (!ctrl.offlineDownloadEnabled.value) {
+              return const SizedBox.shrink();
+            }
+            final kws = ctrl.selectedKeyword.value.isNotEmpty
+                ? [ctrl.selectedKeyword.value]
+                : ctrl.keywordsList.toList();
+            final title = kws.isNotEmpty ? kws.join(', ') : 'Offline Search Pack';
+            return OfflineDownloadButton(
+              packType: 'search',
+              title: title,
+              keywords: kws,
+              nodeId: ctrl.nodeId.value,
+              rootKeyword: AuthController.instance.selectedCourseName.value.trim(),
+              route: '/keywordSearch',
+              iconColor: _green1,
+            );
+          }),
           IconButton(
             key: tourKeys['studyAction'],
             icon: const Icon(Icons.auto_stories_rounded, color: _green1),

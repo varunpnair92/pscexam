@@ -9,6 +9,7 @@ import 'summary_card_model.dart';
 import 'smart_explanation_card.dart';
 import 'study_mode_page.dart';
 import 'read_mode_page.dart';
+import 'syllabus_offline_store.dart';
 
 class KeywordSummaryPage extends StatefulWidget {
   const KeywordSummaryPage({super.key});
@@ -306,6 +307,19 @@ class _KeywordSummaryPageState extends State<KeywordSummaryPage> {
                     onPressed: _copyToClipboard,
                   ),
                 ],
+              );
+            }),
+            Obx(() {
+              if (!ctrl.offlineDownloadEnabled.value || ctrl.currentKeyword.value.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              return OfflineDownloadButton(
+                packType: 'search',
+                title: ctrl.currentKeyword.value,
+                keywords: [ctrl.currentKeyword.value],
+                nodeId: ctrl.nodeId.value,
+                route: '/keywordSummary',
+                iconColor: _green1,
               );
             }),
           ],

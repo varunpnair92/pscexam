@@ -98,6 +98,7 @@ static const String updateQualification = "${baseUrl}update-qualification/";
   static const String syllabusStudyTopic = "${baseUrl}syllabus-study/topic/";
   static const String syllabusMiniTest = "${baseUrl}syllabus-study/mini-test/";
   static const String syllabusOfflinePack = "${baseUrl}syllabus-study/offline-pack/";
+  static const String offlineSectionPack = "${baseUrl}offline-section-pack/";
 
   // ================= REVISION, STREAKS, STATEMENT QUIZ & REPORTING =================
   static const String weakTopicsRevision = "${baseUrl}revision/weak-topics/";

@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'api_client.dart';
 import 'app_config.dart';
 import 'timeline_model.dart';
+import 'syllabus_offline_store.dart';
 
 class TimelineController extends GetxController {
   var timelineYears = <TimelineYear>[].obs;
@@ -11,6 +12,8 @@ class TimelineController extends GetxController {
   var pageTitle = "Timeline".obs;
   var errorMessage = "".obs;
   var hasInitialKeyword = false.obs;
+  var offlineDownloadEnabled = false.obs;
+  var nodeId = 0.obs;
 
   final TextEditingController searchCtrl = TextEditingController();
 
@@ -18,6 +21,7 @@ class TimelineController extends GetxController {
   void onInit() {
     super.onInit();
     final args = Get.arguments ?? {};
+    nodeId.value = int.tryParse((args['nodeId'] ?? args['id'] ?? 0).toString()) ?? 0;
     
     if (args['title'] != null && args['title'].toString().trim().isNotEmpty) {
       pageTitle.value = args['title'].toString().trim();
@@ -39,6 +43,12 @@ class TimelineController extends GetxController {
       hasInitialKeyword.value = true;
       searchCtrl.text = initialKeyword;
       currentKeyword.value = initialKeyword;
+      offlineDownloadEnabled.value = SectionOfflineStore.isNodeOfflineEnabled(
+        explicitFlag: args['offlineDownload'] == true,
+        navHints: const ['timeline', 'keywordtimeline'],
+        title: pageTitle.value,
+        keywords: [initialKeyword],
+      );
       fetchTimeline(initialKeyword);
     } else {
       hasInitialKeyword.value = false;
@@ -46,6 +56,11 @@ class TimelineController extends GetxController {
       currentKeyword.value = "";
       timelineYears.clear();
       errorMessage.value = "";
+      offlineDownloadEnabled.value = SectionOfflineStore.isNodeOfflineEnabled(
+        explicitFlag: args['offlineDownload'] == true,
+        navHints: const ['timeline', 'keywordtimeline'],
+        title: pageTitle.value,
+      );
     }
   }
 
@@ -93,10 +108,26 @@ class TimelineController extends GetxController {
           errorMessage.value = "No timeline events found for '$cleanKeyword'.";
         }
       } else {
-        errorMessage.value = "Failed to load timeline (Status: ${res.statusCode}).";
+        final offlineList = await SectionOfflineStore.findTimeline(cleanKeyword);
+        if (offlineList != null && offlineList.isNotEmpty) {
+          timelineYears.assignAll(
+            offlineList.map((e) => TimelineYear.fromJson(Map<String, dynamic>.from(e))).toList(),
+          );
+          currentKeyword.value = cleanKeyword;
+        } else {
+          errorMessage.value = "Failed to load timeline (Status: ${res.statusCode}).";
+        }
       }
     } catch (e) {
-      errorMessage.value = "Network error loading timeline.";
+      final offlineList = await SectionOfflineStore.findTimeline(cleanKeyword);
+      if (offlineList != null && offlineList.isNotEmpty) {
+        timelineYears.assignAll(
+          offlineList.map((e) => TimelineYear.fromJson(Map<String, dynamic>.from(e))).toList(),
+        );
+        currentKeyword.value = cleanKeyword;
+      } else {
+        errorMessage.value = "Network error loading timeline.";
+      }
     } finally {
       isLoading.value = false;
     }

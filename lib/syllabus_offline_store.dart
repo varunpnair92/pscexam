@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -6,6 +7,7 @@ import 'api_client.dart';
 import 'app_config.dart';
 import 'app_theme.dart';
 import 'auth_controller.dart';
+import 'tree_service.dart';
 
 /// Stores downloaded syllabus book + topic JSON packs in SharedPreferences
 /// so students can open saved books and lessons completely offline.
@@ -97,6 +99,546 @@ class SyllabusOfflineStore {
     final idx = await listSavedPacks();
     idx.removeWhere((e) => (int.tryParse((e['root_id'] ?? 0).toString()) ?? 0) == rootId);
     await prefs.setString(_indexKey, jsonEncode(idx));
+  }
+}
+
+/// Permanent offline download store for any node-enabled section:
+/// Study topics/folders, Timeline, Search/Summary, and Today in History.
+class SectionOfflineStore {
+  SectionOfflineStore._();
+
+  static const String _indexKey = 'section_offline_pack_index_v1';
+  static const String _packPrefix = 'section_offline_pack_v1_';
+
+  static String _storageKey(String packId) {
+    int h1 = 0x811c9dc5;
+    int h2 = 0x01000193;
+    for (int i = 0; i < packId.length; i++) {
+      final c = packId.codeUnitAt(i);
+      h1 = ((h1 ^ c) * 0x01000193) & 0x7fffffff;
+      h2 = ((h2 + (c * (i + 1))) * 0x85ebca6b) & 0x7fffffff;
+    }
+    return '$_packPrefix${h1.toRadixString(16)}_${h2.toRadixString(16)}';
+  }
+
+  static bool _isTruthyFlag(dynamic val) =>
+      val == true || val == 'true' || val == 1 || val == '1';
+
+  /// Checks whether offline download is enabled via:
+  /// 1) explicit route arg (`offlineDownload`),
+  /// 2) node payload (`item['offline_download']`), or
+  /// 3) matching node / ancestor node in [TreeService.fullTree].
+  static bool isNodeOfflineEnabled({
+    dynamic item,
+    bool? explicitFlag,
+    List<String> navHints = const <String>[],
+    String? title,
+    List<String> keywords = const <String>[],
+  }) {
+    if (explicitFlag == true) return true;
+    if (item is Map && _isTruthyFlag(item['offline_download'])) return true;
+    if (!Get.isRegistered<TreeService>()) return false;
+
+    final tree = TreeService.instance.fullTree;
+    if (tree.isEmpty) return false;
+
+    final int? targetId =
+        item is Map ? int.tryParse((item['id'] ?? '').toString()) : null;
+    final cleanTitle = (title ?? '').trim().toLowerCase();
+    final hintSet = navHints
+        .map((e) => e.trim().toLowerCase().replaceFirst(RegExp(r'^/'), ''))
+        .where((e) => e.isNotEmpty)
+        .toSet();
+    final kwSet = keywords
+        .map((e) => e.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toSet();
+
+    bool walk(List nodes, bool ancestorEnabled) {
+      for (final raw in nodes) {
+        if (raw is! Map) continue;
+        final bool selfEnabled = _isTruthyFlag(raw['offline_download']);
+        final bool effective = ancestorEnabled || selfEnabled;
+
+        final int? nid = int.tryParse((raw['id'] ?? '').toString());
+        final String nav = (raw['navigation'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase()
+            .replaceFirst(RegExp(r'^/'), '');
+        final String url = (raw['url'] ?? '').toString().trim().toLowerCase();
+        final String name = (raw['name'] ?? '').toString().trim().toLowerCase();
+        final List<String> nodeKws = (raw['keywords'] is List)
+            ? (raw['keywords'] as List)
+                .map((e) => e.toString().trim().toLowerCase())
+                .where((e) => e.isNotEmpty)
+                .toList()
+            : <String>[];
+
+        if (effective) {
+          if (targetId != null && nid == targetId) return true;
+          if (hintSet.isNotEmpty &&
+              (hintSet.contains(nav) ||
+                  hintSet.any((h) => h.length >= 4 && url.contains(h)))) {
+            return true;
+          }
+          if (cleanTitle.isNotEmpty && name == cleanTitle) return true;
+          if (kwSet.isNotEmpty &&
+              (kwSet.contains(name) || nodeKws.any((k) => kwSet.contains(k)))) {
+            return true;
+          }
+        }
+
+        if (raw['children'] is List && (raw['children'] as List).isNotEmpty) {
+          if (walk(raw['children'] as List, effective)) return true;
+        }
+      }
+      return false;
+    }
+
+    return walk(tree, false);
+  }
+
+  static String buildPackId({
+    required String packType,
+    String title = '',
+    List<String> keywords = const <String>[],
+    int nodeId = 0,
+    String rootKeyword = '',
+  }) {
+    final normKws = keywords
+        .map((e) => e.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .join('|');
+    if (packType == 'timeline') {
+      return 'timeline:${normKws.isNotEmpty ? normKws : (title.trim().isNotEmpty ? title.trim().toLowerCase() : 'all')}';
+    }
+    if (packType == 'search') {
+      return 'search:${normKws.isNotEmpty ? normKws : (rootKeyword.trim().isNotEmpty ? rootKeyword.trim().toLowerCase() : 'global')}';
+    }
+    if (packType == 'today_in_history') {
+      return 'tih:${normKws.isNotEmpty ? normKws : (title.trim().isNotEmpty ? title.trim().toLowerCase() : 'today')}';
+    }
+    return 'study:${nodeId > 0 ? nodeId : (normKws.isNotEmpty ? normKws : title.trim().toLowerCase())}';
+  }
+
+  static Future<void> savePack(
+    String packId,
+    Map<String, dynamic> pack, {
+    String? route,
+    List<String>? keywords,
+  }) async {
+    if (packId.trim().isEmpty) return;
+    final prefs = await AppHttpClient.getPrefs();
+    final stKey = _storageKey(packId);
+    await prefs.setString(stKey, jsonEncode(pack));
+
+    final idx = await listSavedPacks();
+    idx.removeWhere((e) => (e['pack_id'] ?? '').toString() == packId);
+    idx.insert(0, {
+      'pack_id': packId,
+      'pack_type': (pack['pack_type'] ?? 'study').toString(),
+      'title': (pack['title'] ?? 'Offline Pack').toString(),
+      'items_count': pack['items_count'] ?? 0,
+      'questions_count': pack['questions_count'] ?? 0,
+      'downloaded_at':
+          (pack['downloaded_at'] ?? DateTime.now().toIso8601String()).toString(),
+      if (route != null && route.isNotEmpty) 'route': route,
+      if (keywords != null && keywords.isNotEmpty) 'keywords': keywords,
+    });
+    await prefs.setString(_indexKey, jsonEncode(idx));
+  }
+
+  static Future<bool> hasPack(String packId) async {
+    if (packId.trim().isEmpty) return false;
+    final prefs = await AppHttpClient.getPrefs();
+    return prefs.containsKey(_storageKey(packId));
+  }
+
+  static Future<List<Map<String, dynamic>>> listSavedPacks() async {
+    final prefs = await AppHttpClient.getPrefs();
+    final raw = prefs.getString(_indexKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  static Future<Map<String, dynamic>?> loadPack(String packId) async {
+    if (packId.trim().isEmpty) return null;
+    final prefs = await AppHttpClient.getPrefs();
+    final raw = prefs.getString(_storageKey(packId));
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = await AppHttpClient.decodeJsonAsync(
+        Uint8List.fromList(utf8.encode(raw)),
+      );
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> removePack(String packId) async {
+    final prefs = await AppHttpClient.getPrefs();
+    await prefs.remove(_storageKey(packId));
+    final idx = await listSavedPacks();
+    idx.removeWhere((e) => (e['pack_id'] ?? '').toString() == packId);
+    await prefs.setString(_indexKey, jsonEncode(idx));
+  }
+
+  static Future<Map<String, dynamic>?> downloadAndSave({
+    required String packType,
+    required String title,
+    List<String> keywords = const <String>[],
+    int nodeId = 0,
+    String rootKeyword = '',
+    List<String> hierarchyPath = const <String>[],
+    String? route,
+  }) async {
+    final res = await AppHttpClient.postJson(
+      Uri.parse(AppConfig.offlineSectionPack),
+      body: {
+        'pack_type': packType,
+        'title': title,
+        'keywords': keywords,
+        if (nodeId > 0) 'node_id': nodeId,
+        if (rootKeyword.isNotEmpty) 'root_keyword': rootKeyword,
+        if (hierarchyPath.isNotEmpty) 'hierarchy_path': hierarchyPath,
+      },
+      timeout: const Duration(seconds: 60),
+    );
+    if (res.statusCode != 200) return null;
+    final decoded = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
+    if (decoded is Map && decoded['status'] == 'success') {
+      final pack = Map<String, dynamic>.from(decoded);
+      final packId = (pack['pack_id'] ?? '').toString().trim().isNotEmpty
+          ? (pack['pack_id']).toString().trim()
+          : buildPackId(
+              packType: packType,
+              title: title,
+              keywords: keywords,
+              nodeId: nodeId,
+              rootKeyword: rootKeyword,
+            );
+      await savePack(
+        packId,
+        pack,
+        route: route,
+        keywords: keywords,
+      );
+      return pack;
+    }
+    return null;
+  }
+
+  static Future<Map<String, dynamic>?> findStudyTopic(String keyword) async {
+    final clean = keyword.trim().toLowerCase();
+    if (clean.isEmpty) return null;
+    final idx = await listSavedPacks();
+    for (final meta in idx) {
+      final t = (meta['pack_type'] ?? '').toString();
+      if (t != 'study' && t != 'search') continue;
+      final pack = await loadPack((meta['pack_id'] ?? '').toString());
+      if (pack == null) continue;
+      final topics = pack['topics'];
+      if (topics is Map) {
+        if (topics[clean] is Map) return Map<String, dynamic>.from(topics[clean]);
+        for (final entry in topics.entries) {
+          final k = entry.key.toString().toLowerCase();
+          if (k == clean || k.contains(clean) || clean.contains(k)) {
+            if (entry.value is Map) return Map<String, dynamic>.from(entry.value);
+          }
+        }
+      }
+      final summaries = pack['summaries'];
+      if (summaries is Map && summaries[clean] is Map) {
+        return Map<String, dynamic>.from(summaries[clean]);
+      }
+    }
+    return null;
+  }
+
+  static Future<Map<String, dynamic>?> findSearchSummary(String keyword) async {
+    final clean = keyword.trim().toLowerCase();
+    if (clean.isEmpty) return null;
+    final idx = await listSavedPacks();
+    for (final meta in idx) {
+      final pack = await loadPack((meta['pack_id'] ?? '').toString());
+      if (pack == null) continue;
+      final summaries = pack['summaries'];
+      if (summaries is Map) {
+        if (summaries[clean] is Map) return Map<String, dynamic>.from(summaries[clean]);
+        for (final entry in summaries.entries) {
+          if (entry.key.toString().toLowerCase().contains(clean) && entry.value is Map) {
+            return Map<String, dynamic>.from(entry.value);
+          }
+        }
+      }
+      final topics = pack['topics'];
+      if (topics is Map && topics[clean] is Map) {
+        return Map<String, dynamic>.from(topics[clean]);
+      }
+    }
+    return null;
+  }
+
+  static Future<List<dynamic>?> findSearchQuestions(List<String> keywords) async {
+    final cleanList = keywords
+        .map((e) => e.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (cleanList.isEmpty) return null;
+    final comboKey = (List<String>.from(cleanList)..sort()).join('|');
+
+    final idx = await listSavedPacks();
+    for (final meta in idx) {
+      final t = (meta['pack_type'] ?? '').toString();
+      if (t != 'search' && t != 'study') continue;
+      final pack = await loadPack((meta['pack_id'] ?? '').toString());
+      if (pack == null) continue;
+
+      final qByKey = pack['questions_by_key'];
+      if (qByKey is Map && qByKey[comboKey] is List) {
+        return List<dynamic>.from(qByKey[comboKey]);
+      }
+      if (cleanList.length == 1 && qByKey is Map && qByKey[cleanList.first] is List) {
+        return List<dynamic>.from(qByKey[cleanList.first]);
+      }
+
+      final topics = pack['topics'];
+      if (topics is Map && topics[cleanList.last] is Map) {
+        final qs = (topics[cleanList.last] as Map)['questions'];
+        if (qs is List && qs.isNotEmpty) return List<dynamic>.from(qs);
+      }
+
+      // Filter bundled questions locally matching all requested keywords
+      final allQs = pack['questions'];
+      if (allQs is List && allQs.isNotEmpty) {
+        final matched = allQs.where((q) {
+          if (q is! Map) return false;
+          final hay = [
+            q['question'] ?? '',
+            q['questionmanglish'] ?? '',
+            q['answer'] ?? '',
+            q['description'] ?? '',
+            q['category'] ?? '',
+            if (q['keywords'] is List) (q['keywords'] as List).join(' '),
+          ].join(' ').toLowerCase();
+          return cleanList.every((kw) => hay.contains(kw));
+        }).toList();
+        if (matched.isNotEmpty) return matched;
+      }
+    }
+    return null;
+  }
+
+  static Future<List<dynamic>?> findTimeline(String keyword) async {
+    final clean = keyword.trim().toLowerCase();
+    final idx = await listSavedPacks();
+    for (final meta in idx) {
+      if ((meta['pack_type'] ?? '').toString() != 'timeline') continue;
+      final pack = await loadPack((meta['pack_id'] ?? '').toString());
+      if (pack == null) continue;
+      final timelines = pack['timelines'];
+      if (timelines is Map) {
+        if (clean.isNotEmpty && timelines[clean] is Map) {
+          final tl = (timelines[clean] as Map)['timeline'];
+          if (tl is List) return List<dynamic>.from(tl);
+        }
+        for (final entry in timelines.entries) {
+          final k = entry.key.toString().toLowerCase();
+          if ((clean.isEmpty || k.contains(clean) || clean.contains(k)) &&
+              entry.value is Map &&
+              (entry.value as Map)['timeline'] is List) {
+            return List<dynamic>.from((entry.value as Map)['timeline']);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  static Future<Map<String, dynamic>?> findTodayInHistory({
+    String keyword = '',
+    String title = '',
+  }) async {
+    final idx = await listSavedPacks();
+    for (final meta in idx) {
+      if ((meta['pack_type'] ?? '').toString() != 'today_in_history') continue;
+      final pack = await loadPack((meta['pack_id'] ?? '').toString());
+      if (pack == null) continue;
+      final pTitle = (pack['title'] ?? '').toString().trim().toLowerCase();
+      if (title.isNotEmpty && pTitle != title.trim().toLowerCase() && keyword.isEmpty) {
+        continue;
+      }
+      if (pack['data'] is Map) {
+        return Map<String, dynamic>.from(pack);
+      }
+    }
+    return null;
+  }
+}
+
+/// Reusable AppBar download button styled after LDC Syllabus Study's offline download icon.
+class OfflineDownloadButton extends StatefulWidget {
+  final String packType;
+  final String title;
+  final List<String> keywords;
+  final int nodeId;
+  final String rootKeyword;
+  final List<String> hierarchyPath;
+  final String? route;
+  final Color iconColor;
+
+  const OfflineDownloadButton({
+    super.key,
+    required this.packType,
+    required this.title,
+    this.keywords = const <String>[],
+    this.nodeId = 0,
+    this.rootKeyword = '',
+    this.hierarchyPath = const <String>[],
+    this.route,
+    this.iconColor = AppTheme.primary,
+  });
+
+  @override
+  State<OfflineDownloadButton> createState() => _OfflineDownloadButtonState();
+}
+
+class _OfflineDownloadButtonState extends State<OfflineDownloadButton> {
+  bool _saved = false;
+  bool _downloading = false;
+
+  String get _packId => SectionOfflineStore.buildPackId(
+        packType: widget.packType,
+        title: widget.title,
+        keywords: widget.keywords,
+        nodeId: widget.nodeId,
+        rootKeyword: widget.rootKeyword,
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    _checkSaved();
+  }
+
+  @override
+  void didUpdateWidget(covariant OfflineDownloadButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.title != widget.title ||
+        oldWidget.nodeId != widget.nodeId ||
+        oldWidget.keywords.join(',') != widget.keywords.join(',')) {
+      _checkSaved();
+    }
+  }
+
+  Future<void> _checkSaved() async {
+    final has = await SectionOfflineStore.hasPack(_packId);
+    if (mounted) setState(() => _saved = has);
+  }
+
+  Future<void> _download() async {
+    if (_downloading) return;
+    setState(() => _downloading = true);
+    try {
+      final pack = await SectionOfflineStore.downloadAndSave(
+        packType: widget.packType,
+        title: widget.title,
+        keywords: widget.keywords,
+        nodeId: widget.nodeId,
+        rootKeyword: widget.rootKeyword,
+        hierarchyPath: widget.hierarchyPath,
+        route: widget.route,
+      );
+      if (!mounted) return;
+      setState(() {
+        _downloading = false;
+        if (pack != null) _saved = true;
+      });
+      if (pack != null) {
+        final cnt = pack['items_count'] ?? 0;
+        Get.snackbar(
+          'Saved Offline ✓',
+          '${widget.title} ($cnt items) downloaded for offline use!',
+          snackPosition: SnackPosition.BOTTOM,
+        );
+      } else {
+        Get.snackbar(
+          'Download Failed',
+          'Could not download "${widget.title}" offline pack.',
+          snackPosition: SnackPosition.BOTTOM,
+        );
+      }
+    } catch (_) {
+      if (mounted) setState(() => _downloading = false);
+      Get.snackbar(
+        'Download Error',
+        'Check your connection and try again.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    }
+  }
+
+  void _onTap() {
+    if (!_saved) {
+      _download();
+      return;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text('${widget.title} (Offline)'),
+        content: const Text('This section is saved for offline reading.'),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              await SectionOfflineStore.removePack(_packId);
+              if (mounted) setState(() => _saved = false);
+              Get.snackbar('Removed', 'Offline copy deleted.', snackPosition: SnackPosition.BOTTOM);
+            },
+            child: const Text('Remove', style: TextStyle(color: Color(0xFFDC2626))),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primary, foregroundColor: Colors.white),
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              _download();
+            },
+            child: const Text('Update Now'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: _saved ? 'Saved Offline (Tap to Update/Remove)' : 'Download Offline',
+      onPressed: _downloading ? null : _onTap,
+      icon: _downloading
+          ? SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2.2, color: widget.iconColor),
+            )
+          : Icon(
+              _saved ? Icons.offline_pin_rounded : Icons.download_for_offline_outlined,
+              color: _saved ? const Color(0xFF16A34A) : widget.iconColor,
+            ),
+    );
   }
 }
 

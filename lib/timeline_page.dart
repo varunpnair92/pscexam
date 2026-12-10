@@ -5,6 +5,7 @@ import 'timeline_controller.dart';
 import 'timeline_model.dart';
 import 'page_guide_helper.dart';
 import 'spotlight_tour.dart';
+import 'syllabus_offline_store.dart';
 
 class TimelinePage extends StatelessWidget {
   const TimelinePage({super.key});
@@ -50,6 +51,18 @@ class TimelinePage extends StatelessWidget {
                           : ctrl.pageTitle.value,
                       onBack: () => Get.back(),
                       actions: [
+                        if (ctrl.offlineDownloadEnabled.value)
+                          OfflineDownloadButton(
+                            packType: 'timeline',
+                            title: ctrl.currentKeyword.value.isNotEmpty
+                                ? ctrl.currentKeyword.value
+                                : ctrl.pageTitle.value,
+                            keywords: ctrl.currentKeyword.value.isNotEmpty
+                                ? [ctrl.currentKeyword.value]
+                                : const <String>[],
+                            nodeId: ctrl.nodeId.value,
+                            route: '/timeline',
+                          ),
                         KeyedSubtree(
                           key: tourKeys['helpBtn'],
                           child: PageGuideHelper.helpButton(context, PageGuides.timeline),

@@ -28,12 +28,17 @@ class _TodayInHistoryPageState extends State<TodayInHistoryPage> {
   int _mockCount = 0;
   List<Map<String, dynamic>> _events = [];
   int? _expandedIndex;
+  bool _offlineEnabled = false;
+  int _nodeId = 0;
 
   @override
   void initState() {
     super.initState();
     final args = Get.arguments;
+    bool explicitOffline = false;
     if (args is Map) {
+      explicitOffline = args['offlineDownload'] == true;
+      _nodeId = int.tryParse((args['nodeId'] ?? args['id'] ?? 0).toString()) ?? 0;
       final t = (args['title'] ?? '').toString().trim();
       final k = (args['keyword'] ?? '').toString().trim();
       if (t.isNotEmpty) _activeTitle = t;
@@ -48,6 +53,14 @@ class _TodayInHistoryPageState extends State<TodayInHistoryPage> {
           : (_passedKeywords.isNotEmpty ? _passedKeywords.last : t);
       _activeKid = int.tryParse((args['kid'] ?? '').toString());
     }
+    _offlineEnabled = SectionOfflineStore.isNodeOfflineEnabled(
+      explicitFlag: explicitOffline,
+      navHints: const ['todayinhistory', 'today_in_history'],
+      title: _activeTitle,
+      keywords: _passedKeywords.isNotEmpty
+          ? _passedKeywords
+          : (_activeKeyword.isNotEmpty ? [_activeKeyword] : const <String>[]),
+    );
     _fetchData();
   }
 
@@ -105,11 +118,39 @@ class _TodayInHistoryPageState extends State<TodayInHistoryPage> {
           return;
         }
       }
+      final offlinePack = await SectionOfflineStore.findTodayInHistory(
+        keyword: _activeKeyword,
+        title: _activeTitle,
+      );
+      if (offlinePack != null && offlinePack['data'] is Map) {
+        final decoded = Map<String, dynamic>.from(offlinePack['data'] as Map);
+        final rawEvents = decoded['events'] is List ? decoded['events'] as List : [];
+        setState(() {
+          _mockCount = int.tryParse((decoded['mock_questions_count'] ?? 0).toString()) ?? 0;
+          _events = rawEvents.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          _loading = false;
+        });
+        return;
+      }
       setState(() {
         _error = 'Could not load Today in History (${res.statusCode}).';
         _loading = false;
       });
     } catch (e) {
+      final offlinePack = await SectionOfflineStore.findTodayInHistory(
+        keyword: _activeKeyword,
+        title: _activeTitle,
+      );
+      if (offlinePack != null && offlinePack['data'] is Map) {
+        final decoded = Map<String, dynamic>.from(offlinePack['data'] as Map);
+        final rawEvents = decoded['events'] is List ? decoded['events'] as List : [];
+        setState(() {
+          _mockCount = int.tryParse((decoded['mock_questions_count'] ?? 0).toString()) ?? 0;
+          _events = rawEvents.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          _loading = false;
+        });
+        return;
+      }
       setState(() {
         _error = 'Network error loading Today in History.';
         _loading = false;
@@ -230,6 +271,16 @@ class _TodayInHistoryPageState extends State<TodayInHistoryPage> {
                     : _activeTitle,
                 onBack: () => Get.back(),
                 actions: [
+                  if (_offlineEnabled)
+                    OfflineDownloadButton(
+                      packType: 'today_in_history',
+                      title: _activeKeyword.isNotEmpty ? _activeKeyword : _activeTitle,
+                      keywords: _passedKeywords.isNotEmpty
+                          ? _passedKeywords
+                          : (_activeKeyword.isNotEmpty ? [_activeKeyword] : const <String>[]),
+                      nodeId: _nodeId,
+                      route: '/todayinhistory',
+                    ),
                   IconButton(
                     icon: const Icon(Icons.refresh_rounded, color: AppTheme.primary),
                     tooltip: 'Refresh',

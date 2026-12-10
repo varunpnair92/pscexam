@@ -5,6 +5,7 @@ import 'app_theme.dart';
 import 'ui_utils.dart';
 import 'auth_controller.dart';
 import 'page_guide_helper.dart';
+import 'syllabus_offline_store.dart';
 
 class ParentNavigationPage extends StatelessWidget {
   const ParentNavigationPage({super.key});
@@ -24,6 +25,23 @@ class ParentNavigationPage extends StatelessWidget {
                 title: controller.parentTitle.value,
                 onBack: () => Get.back(),
                 actions: [
+                  if (SectionOfflineStore.isNodeOfflineEnabled(
+                    explicitFlag: Get.arguments is Map && Get.arguments['offlineDownload'] == true,
+                    navHints: const ['parentNavigation', 'parentnavigation'],
+                    title: controller.parentTitle.value,
+                  ))
+                    OfflineDownloadButton(
+                      packType: 'study',
+                      title: controller.parentTitle.value,
+                      keywords: [
+                        if (Get.arguments is Map && Get.arguments['keyword'] != null)
+                          Get.arguments['keyword'].toString(),
+                      ],
+                      nodeId: Get.arguments is Map
+                          ? (int.tryParse((Get.arguments['nodeId'] ?? Get.arguments['id'] ?? 0).toString()) ?? 0)
+                          : 0,
+                      route: '/parentNavigation',
+                    ),
                   PageGuideHelper.helpButton(context, PageGuides.parentNavigation),
                 ],
               ),
