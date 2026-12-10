@@ -6,6 +6,7 @@ import 'home_controller.dart';
 import 'test_controller.dart';
 import 'tree_service.dart'; // 🔥 Import TreeService
 import 'syllabus_offline_store.dart';
+import 'ad_controller.dart';
 
 class StudyController extends GetxController {
   /// FULL TREE
@@ -56,6 +57,9 @@ class StudyController extends GetxController {
   var isLoading = true.obs;
   var offlineDownloadEnabled = false.obs;
   var currentNodeId = 0.obs;
+  var shouldShowAd = false.obs;
+  var adFormat = 'banner'.obs;
+  var adStack = <Map<String, dynamic>>[];
 
   @override
   void onInit() {
@@ -148,6 +152,18 @@ class StudyController extends GetxController {
       title: title,
       keywords: kws,
     );
+    if (Get.isRegistered<AdController>()) {
+      final adCfg = AdController.instance.resolveNodeAdConfig(
+        explicitShow: args["shouldShowAd"] == true ? true : null,
+        explicitFormat: args["adFormat"]?.toString(),
+        navHints: const ['studyFull', 'STUDY'],
+        title: title,
+        keywords: kws,
+        nodeId: currentNodeId.value,
+      );
+      shouldShowAd.value = adCfg['show'] == true;
+      adFormat.value = (adCfg['format'] ?? 'banner').toString();
+    }
     if (args["initialTab"] != null) {
       initialTab.value = int.tryParse(args["initialTab"].toString()) ?? 0;
     } else {
@@ -349,6 +365,22 @@ class StudyController extends GetxController {
           }
         }
       }
+      if (Get.isRegistered<AdController>()) {
+        final studyAdCfg = AdController.instance.resolveNodeAdConfig(
+          item: studyNode ?? rootNode,
+          navHints: const ['STUDY', 'studyFull'],
+          title: topTitle,
+          nodeId: currentNodeId.value,
+        );
+        shouldShowAd.value = studyAdCfg['show'] == true;
+        adFormat.value = (studyAdCfg['format'] ?? 'banner').toString();
+        AdController.propagateAdToChildren(
+          studyNode ?? rootNode,
+          children,
+          parentShouldShow: shouldShowAd.value,
+          parentFormat: adFormat.value,
+        );
+      }
     } finally {
       isLoading.value = false;
     }
@@ -385,41 +417,54 @@ class StudyController extends GetxController {
     final int itemNodeId = int.tryParse((item["id"] ?? 0).toString()) ?? 0;
 
     if (lowerNav == "exambattle" || lowerNav == "/exambattle") {
-      Get.toNamed("/exambattle");
+      Get.toNamed("/exambattle", arguments: AdController.applyNodeAdArgs(
+        {"title": name},
+        item,
+        parentShouldShow: shouldShowAd.value,
+        parentFormat: adFormat.value,
+      ));
       return;
     }
 
     if ((lowerNav == "dynamicexamlist" || lowerNav == "/dynamicexamlist") && itemUrl.isNotEmpty) {
-      Get.toNamed("/dynamicExamList", arguments: {
+      Get.toNamed("/dynamicExamList", arguments: AdController.applyNodeAdArgs({
         "endpoint": itemUrl,
         "title": name,
-      });
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
       return;
     }
 
     if (lowerNav == "examstorypage" && itemUrl.isNotEmpty) {
-      Get.toNamed("/examstorypage", arguments: {"endpoint": itemUrl});
+      Get.toNamed("/examstorypage", arguments: AdController.applyNodeAdArgs(
+        {"endpoint": itemUrl, "title": name},
+        item,
+        parentShouldShow: shouldShowAd.value,
+        parentFormat: adFormat.value,
+      ));
       return;
     }
 
     if (lowerNav == "navigationslide" || lowerNav == "/navigationslide") {
-      Get.toNamed("/navigationSlide", arguments: {
+      if (item["children"] is List) {
+        AdController.propagateAdToChildren(item, item["children"], parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value);
+      }
+      Get.toNamed("/navigationSlide", arguments: AdController.applyNodeAdArgs({
         "items": item["children"] ?? [],
         "title": name,
         "endpoint": itemUrl,
         "offlineDownload": itemOffline,
         "nodeId": itemNodeId,
-      });
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
       return;
     }
 
     if (lowerNav == "syllabusstudy" || lowerNav == "/syllabusstudy") {
-      Get.toNamed("/syllabusstudy", arguments: {
+      Get.toNamed("/syllabusstudy", arguments: AdController.applyNodeAdArgs({
         "keyword": lastKeyword,
         "keywords": kws.isNotEmpty ? List<String>.from(kws) : [lastKeyword],
         "title": name,
         "offlineDownload": itemOffline,
-      });
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
       return;
     }
 
@@ -427,114 +472,117 @@ class StudyController extends GetxController {
         lowerNav == "/todayinhistory" ||
         lowerNav == "today_in_history" ||
         lowerNav == "/today_in_history") {
-      Get.toNamed("/todayinhistory", arguments: {
+      Get.toNamed("/todayinhistory", arguments: AdController.applyNodeAdArgs({
         "keyword": lastKeyword,
         "keywords": kws.isNotEmpty ? List<String>.from(kws) : [lastKeyword],
         "title": name,
         "offlineDownload": itemOffline,
         "nodeId": itemNodeId,
-      });
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
       return;
     }
 
     if (lowerNav == "timeline" || lowerNav == "/timeline") {
-      Get.toNamed("/timeline", arguments: {
+      Get.toNamed("/timeline", arguments: AdController.applyNodeAdArgs({
         "keyword": (lastKeyword.toLowerCase() != "timeline") ? lastKeyword : "",
         "keywords": kws.isNotEmpty ? List<String>.from(kws) : <String>[],
         "title": name,
         "offlineDownload": itemOffline,
         "nodeId": itemNodeId,
-      });
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
       return;
     }
 
     if (lowerNav == "keywordsearch" || lowerNav == "/keywordsearch") {
-      Get.toNamed("/keywordSearch", arguments: {
+      Get.toNamed("/keywordSearch", arguments: AdController.applyNodeAdArgs({
         if (explicitKeyword != null && explicitKeyword.toLowerCase() != "search") "keyword": explicitKeyword,
         "title": name,
         "offlineDownload": itemOffline,
         "nodeId": itemNodeId,
-      });
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
       return;
     }
 
     if (lowerNav == "keywordsummary" || lowerNav == "/keywordsummary") {
-      Get.toNamed("/keywordSummary", arguments: {
+      Get.toNamed("/keywordSummary", arguments: AdController.applyNodeAdArgs({
         "keyword": lastKeyword,
         "title": name,
         "offlineDownload": itemOffline,
         "nodeId": itemNodeId,
-      });
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
       return;
     }
 
     if (lowerNav == "studymode" || lowerNav == "/studymode") {
-      Get.toNamed("/studyMode", arguments: {
+      Get.toNamed("/studyMode", arguments: AdController.applyNodeAdArgs({
         "keyword": lastKeyword,
         "keywords": kws.isNotEmpty ? List<String>.from(kws) : [lastKeyword],
         "title": name,
         "offlineDownload": itemOffline,
-      });
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
       return;
     }
 
     if (lowerNav == "dynamicmenu" || lowerNav == "/dynamicmenu") {
-      Get.toNamed("/dynamicMenu", arguments: {
+      if (item["children"] is List) {
+        AdController.propagateAdToChildren(item, item["children"], parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value);
+      }
+      Get.toNamed("/dynamicMenu", arguments: AdController.applyNodeAdArgs({
         if (itemUrl.isNotEmpty) "endpoint": itemUrl,
         if (item["children"] != null) "items": item["children"],
         "title": name,
         "parentNavigation": navigation,
         "offlineDownload": itemOffline,
         "nodeId": itemNodeId,
-      });
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
       return;
     }
 
     if (lowerNav == "masterkeyword" || lowerNav == "/masterkeyword") {
-      Get.toNamed("/masterkeyword", arguments: {
+      Get.toNamed("/masterkeyword", arguments: AdController.applyNodeAdArgs({
         if (explicitKeyword != null) "keyword": explicitKeyword,
         "title": name,
-      });
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
       return;
     }
 
     if (lowerNav == "examcreate" || lowerNav == "/examcreate") {
-      Get.toNamed("/examcreate", arguments: {
+      Get.toNamed("/examcreate", arguments: AdController.applyNodeAdArgs({
         "endpoint": itemUrl,
         "keyword": lastKeyword,
         "title": name,
-      });
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
       return;
     }
 
     if (lowerNav == "searchparentnavigation" || lowerNav == "/searchparentnavigation") {
-      Get.toNamed("/searchParentNavigation", arguments: {
+      Get.toNamed("/searchParentNavigation", arguments: AdController.applyNodeAdArgs({
         "keyword": lastKeyword,
         "title": name,
         "offlineDownload": itemOffline,
         "nodeId": itemNodeId,
-      });
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
       return;
     }
 
     if (lowerNav == "parentnavigation" || lowerNav == "/parentnavigation") {
-      Get.toNamed("/parentNavigation", arguments: {
+      Get.toNamed("/parentNavigation", arguments: AdController.applyNodeAdArgs({
         "keyword": lastKeyword,
         "title": name,
         "offlineDownload": itemOffline,
         "nodeId": itemNodeId,
-      });
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
       return;
     }
 
     if (itemUrl.isNotEmpty) {
-      Get.toNamed('/dynamicMenu', arguments: {
+      Get.toNamed('/dynamicMenu', arguments: AdController.applyNodeAdArgs({
         'endpoint': itemUrl,
         'title': name,
         'parentNavigation': navigation,
         'offlineDownload': itemOffline,
         'nodeId': itemNodeId,
-      });
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
       return;
     }
 
@@ -569,6 +617,24 @@ class StudyController extends GetxController {
           }
         }
       }
+      adStack.add({'show': shouldShowAd.value, 'format': adFormat.value});
+      if (Get.isRegistered<AdController>()) {
+        final cfg = AdController.instance.resolveNodeAdConfig(
+          item: item,
+          explicitShow: shouldShowAd.value ? true : null,
+          explicitFormat: adFormat.value,
+          title: (name ?? '').toString(),
+          nodeId: itemNodeId,
+        );
+        shouldShowAd.value = cfg['show'] == true;
+        adFormat.value = (cfg['format'] ?? 'banner').toString();
+        AdController.propagateAdToChildren(
+          item,
+          children,
+          parentShouldShow: shouldShowAd.value,
+          parentFormat: adFormat.value,
+        );
+      }
       offlineDownloadEnabled.value = itemOffline;
       currentNodeId.value = itemNodeId;
 
@@ -598,6 +664,25 @@ class StudyController extends GetxController {
     if (navigation.isNotEmpty) {
       if (navigation == "studyFull") {
         // internal in-page rendering for study mode
+        adStack.add({'show': shouldShowAd.value, 'format': adFormat.value});
+        if (Get.isRegistered<AdController>()) {
+          final cfg = AdController.instance.resolveNodeAdConfig(
+            item: item,
+            explicitShow: shouldShowAd.value ? true : null,
+            explicitFormat: adFormat.value,
+            title: (name ?? '').toString(),
+            nodeId: itemNodeId,
+          );
+          shouldShowAd.value = cfg['show'] == true;
+          adFormat.value = (cfg['format'] ?? 'banner').toString();
+          AdController.instance.maybeShowInterstitialForNode(
+            item,
+            explicitShow: shouldShowAd.value,
+            explicitFormat: adFormat.value,
+            title: (name ?? '').toString(),
+            nodeId: itemNodeId,
+          );
+        }
         showQuestions.value = true;
         keys.add(name);
         return;
@@ -616,20 +701,39 @@ class StudyController extends GetxController {
         // fully dynamic API-driven route
         Get.toNamed(
           routeName,
-          arguments: {
+          arguments: AdController.applyNodeAdArgs({
             "title": name,
             "keywords": keywords,
             "rootKeyword": activeRoot,
             "hierarchyPath": hPath,
             "offlineDownload": itemOffline,
             "nodeId": itemNodeId,
-          },
+          }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value),
         );
       }
       return;
     }
 
     // default leaf behavior: fallback to full study view when no navigation is provided
+    adStack.add({'show': shouldShowAd.value, 'format': adFormat.value});
+    if (Get.isRegistered<AdController>()) {
+      final cfg = AdController.instance.resolveNodeAdConfig(
+        item: item,
+        explicitShow: shouldShowAd.value ? true : null,
+        explicitFormat: adFormat.value,
+        title: (name ?? '').toString(),
+        nodeId: itemNodeId,
+      );
+      shouldShowAd.value = cfg['show'] == true;
+      adFormat.value = (cfg['format'] ?? 'banner').toString();
+      AdController.instance.maybeShowInterstitialForNode(
+        item,
+        explicitShow: shouldShowAd.value,
+        explicitFormat: adFormat.value,
+        title: (name ?? '').toString(),
+        nodeId: itemNodeId,
+      );
+    }
     showQuestions.value = true;
     keys.add(name);
   }
@@ -646,12 +750,22 @@ class StudyController extends GetxController {
       questions.clear();
       descriptionPages.clear(); // 🔥 clear pages
       if (keys.isNotEmpty) keys.removeLast();
+      if (adStack.isNotEmpty) {
+        final prevAd = adStack.removeLast();
+        shouldShowAd.value = prevAd['show'] == true;
+        adFormat.value = (prevAd['format'] ?? 'banner').toString();
+      }
       return;
     }
 
     if (stack.isNotEmpty) {
       items.assignAll(stack.removeLast());
       if (keys.isNotEmpty) keys.removeLast();
+      if (adStack.isNotEmpty) {
+        final prevAd = adStack.removeLast();
+        shouldShowAd.value = prevAd['show'] == true;
+        adFormat.value = (prevAd['format'] ?? 'banner').toString();
+      }
       searchQuery.value = ""; // 🔥 Reset search
     } else {
       Get.back();

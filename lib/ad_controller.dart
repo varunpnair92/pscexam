@@ -1,19 +1,42 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'admob_platform.dart';
 import 'api_client.dart';
 import 'app_config.dart';
 import 'ad_model.dart';
 import 'auth_controller.dart';
+import 'tree_service.dart';
 
 class AdController extends GetxController {
+  static AdController get instance => Get.find();
+
   var ads = <AdModel>[].obs;
   var _shownThisSession = false;
+
+  // Global AdMob config fetched from /api/ad-settings/
+  var admobEnabled = true.obs;
+  var bannerAndroidId = 'ca-app-pub-3940256099942544/6300978111'.obs;
+  var interstitialAndroidId = 'ca-app-pub-3940256099942544/1033173712'.obs;
+  var bannerIosId = 'ca-app-pub-3940256099942544/2934735716'.obs;
+  var interstitialIosId = 'ca-app-pub-3940256099942544/4411468910'.obs;
+  var adSettingsLoaded = false.obs;
+
+  DateTime? _lastInterstitialShownAt;
+  static const Duration _interstitialCooldown = Duration(seconds: 90);
 
   @override
   void onInit() {
     super.onInit();
+    fetchAdSettings();
+    if (Get.isRegistered<AuthController>()) {
+      ever(AuthController.instance.isLoggedIn, (_) {
+        fetchAdSettings(force: true);
+      });
+    }
     // ⏱️ Start a 1-minute timer for the first auto-check after app launch
     Future.delayed(const Duration(minutes: 1), () {
       fetchAndShowAd();
@@ -22,11 +45,293 @@ class AdController extends GetxController {
 
   var isLoading = false;
 
+  String get activeBannerUnitId {
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return bannerIosId.value;
+    }
+    return bannerAndroidId.value;
+  }
+
+  String get activeInterstitialUnitId {
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return interstitialIosId.value;
+    }
+    return interstitialAndroidId.value;
+  }
+
+  Future<void> fetchAdSettings({bool force = false}) async {
+    try {
+      final auth = AuthController.instance;
+      String url = AppConfig.adSettings;
+      if (auth.isLoggedIn.value && auth.userId.value > 0) {
+        url += "?userid=${auth.userId.value}";
+      }
+      final res = await AppHttpClient.get(
+        Uri.parse(url),
+        forceRefresh: force,
+        ttl: const Duration(minutes: 10),
+        timeout: const Duration(seconds: 8),
+      );
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data is Map) {
+          admobEnabled.value = data['admob_enabled'] != false;
+          final ba = (data['admob_banner_android'] ?? '').toString().trim();
+          final ia = (data['admob_interstitial_android'] ?? '').toString().trim();
+          final bi = (data['admob_banner_ios'] ?? '').toString().trim();
+          final ii = (data['admob_interstitial_ios'] ?? '').toString().trim();
+          if (ba.isNotEmpty) bannerAndroidId.value = ba;
+          if (ia.isNotEmpty) interstitialAndroidId.value = ia;
+          if (bi.isNotEmpty) bannerIosId.value = bi;
+          if (ii.isNotEmpty) interstitialIosId.value = ii;
+
+          if (data.containsKey('user_no_ads')) {
+            final serverNoAds = data['user_no_ads'] == true;
+            if (auth.noAds.value != serverNoAds) {
+              auth.noAds.value = serverNoAds;
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setBool('no_ads', serverNoAds);
+            }
+          }
+          adSettingsLoaded.value = true;
+        }
+      }
+    } catch (_) {
+      // Keep default/cached AdMob config silently on offline launch
+    }
+  }
+
+  /// Resolves `{show: bool, format: String}` for a node or current route.
+  /// Strict rule: `AuthController.instance.noAds.value == true` ALWAYS disables ads.
+  Map<String, dynamic> resolveNodeAdConfig({
+    dynamic item,
+    bool? explicitShow,
+    String? explicitFormat,
+    List<String> navHints = const <String>[],
+    String? title,
+    List<String> keywords = const <String>[],
+    int nodeId = 0,
+  }) {
+    final auth = AuthController.instance;
+    if (auth.noAds.value || !admobEnabled.value) {
+      return const {'show': false, 'format': 'banner'};
+    }
+
+    if (item != null) {
+      final bool show = auth.canShowAdsForNode(item);
+      if (show) {
+        return {'show': true, 'format': auth.resolveNodeAdFormat(item)};
+      }
+    }
+
+    if (explicitShow == true) {
+      final fmt = (explicitFormat ?? 'banner').toLowerCase().trim();
+      return {'show': true, 'format': fmt.isEmpty ? 'banner' : fmt};
+    }
+
+    if (!Get.isRegistered<TreeService>()) {
+      return const {'show': false, 'format': 'banner'};
+    }
+
+    final tree = TreeService.instance.fullTree;
+    if (tree.isEmpty) {
+      return const {'show': false, 'format': 'banner'};
+    }
+
+    final int targetId = nodeId > 0
+        ? nodeId
+        : (item is Map ? (int.tryParse((item['id'] ?? 0).toString()) ?? 0) : 0);
+    final String cleanTitle = (title ?? '').trim().toLowerCase();
+    final Set<String> hintSet = navHints
+        .map((e) => e.trim().toLowerCase().replaceFirst(RegExp(r'^/'), ''))
+        .where((e) => e.isNotEmpty)
+        .toSet();
+    final Set<String> kwSet = keywords
+        .map((e) => e.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toSet();
+
+    Map<String, dynamic>? walk(
+      List nodes,
+      bool ancestorShow,
+      String ancestorFormat,
+    ) {
+      for (final raw in nodes) {
+        if (raw is! Map) continue;
+        final bool selfShow = auth.canShowAdsForNode(raw);
+        final String selfFormat = auth.resolveNodeAdFormat(raw);
+
+        final bool effectiveShow = selfShow || ancestorShow;
+        final String effectiveFormat = selfShow ? selfFormat : ancestorFormat;
+
+        final int nid = int.tryParse((raw['id'] ?? 0).toString()) ?? 0;
+        final String nav = (raw['navigation'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase()
+            .replaceFirst(RegExp(r'^/'), '');
+        final String url = (raw['url'] ?? '').toString().trim().toLowerCase();
+        final String name = (raw['name'] ?? '').toString().trim().toLowerCase();
+        final List<String> nodeKws = (raw['keywords'] is List)
+            ? (raw['keywords'] as List)
+                .map((e) => e.toString().trim().toLowerCase())
+                .where((e) => e.isNotEmpty)
+                .toList()
+            : <String>[];
+
+        if (effectiveShow) {
+          if (targetId > 0 && nid == targetId) {
+            return {'show': true, 'format': effectiveFormat};
+          }
+          if (hintSet.isNotEmpty &&
+              (hintSet.contains(nav) ||
+                  hintSet.any((h) => h.length >= 4 && url.contains(h)))) {
+            return {'show': true, 'format': effectiveFormat};
+          }
+          if (cleanTitle.isNotEmpty && name == cleanTitle) {
+            return {'show': true, 'format': effectiveFormat};
+          }
+          if (kwSet.isNotEmpty &&
+              (kwSet.contains(name) || nodeKws.any((k) => kwSet.contains(k)))) {
+            return {'show': true, 'format': effectiveFormat};
+          }
+        }
+
+        if (raw['children'] is List && (raw['children'] as List).isNotEmpty) {
+          final found = walk(raw['children'] as List, effectiveShow, effectiveFormat);
+          if (found != null) return found;
+        }
+      }
+      return null;
+    }
+
+    return walk(tree, false, 'banner') ?? const {'show': false, 'format': 'banner'};
+  }
+
+  /// Triggers an AdMob interstitial if enabled for the node/user and off cooldown.
+  void maybeShowInterstitialForNode(
+    dynamic item, {
+    bool? explicitShow,
+    String? explicitFormat,
+    List<String> navHints = const <String>[],
+    String? title,
+    List<String> keywords = const <String>[],
+    int nodeId = 0,
+  }) {
+    if (kIsWeb) return;
+    final auth = AuthController.instance;
+    if (auth.noAds.value || !admobEnabled.value) return;
+
+    final cfg = resolveNodeAdConfig(
+      item: item,
+      explicitShow: explicitShow,
+      explicitFormat: explicitFormat,
+      navHints: navHints,
+      title: title,
+      keywords: keywords,
+      nodeId: nodeId,
+    );
+    if (cfg['show'] != true) return;
+    final fmt = (cfg['format'] ?? 'banner').toString().toLowerCase();
+    if (fmt != 'interstitial' && fmt != 'both') return;
+
+    final now = DateTime.now();
+    if (_lastInterstitialShownAt != null &&
+        now.difference(_lastInterstitialShownAt!) < _interstitialCooldown) {
+      return;
+    }
+
+    final unitId = activeInterstitialUnitId;
+    if (unitId.isEmpty) return;
+    _lastInterstitialShownAt = now;
+    loadAndShowPlatformInterstitialAd(adUnitId: unitId);
+  }
+
+  /// Propagates parent node ad allowance to child maps that don't explicitly enable/override ads.
+  static void propagateAdToChildren(dynamic parentItem, List children, {bool parentShouldShow = false, String? parentFormat}) {
+    if (!Get.isRegistered<AdController>() || !Get.isRegistered<AuthController>()) return;
+    final auth = AuthController.instance;
+    if (auth.noAds.value) return;
+
+    final cfg = AdController.instance.resolveNodeAdConfig(
+      item: parentItem,
+      explicitShow: parentShouldShow ? true : null,
+      explicitFormat: parentFormat,
+    );
+    if (cfg['show'] != true) return;
+    final String fmt = (cfg['format'] ?? 'banner').toString();
+
+    for (final ch in children) {
+      if (ch is Map) {
+        final bool ownEnabled = (ch['ad_enabled'] == true || ch['ad_enabled'] == 1 || ch['ad_enabled'] == 'true');
+        if (!ownEnabled) {
+          ch['should_show_ad'] = true;
+          ch['ad_format'] = fmt;
+        }
+      }
+    }
+  }
+
+  /// Enriches navigation arguments with resolved node `shouldShowAd` and `adFormat`,
+  /// inheriting parent state when needed and firing frequency-capped interstitials.
+  static Map<String, dynamic> applyNodeAdArgs(
+    Map<String, dynamic> args,
+    dynamic item, {
+    bool parentShouldShow = false,
+    String? parentFormat,
+    bool triggerInterstitial = true,
+  }) {
+    if (!Get.isRegistered<AdController>() || !Get.isRegistered<AuthController>()) {
+      return args;
+    }
+    if (AuthController.instance.noAds.value) {
+      args['shouldShowAd'] = false;
+      return args;
+    }
+
+    final currentArgs = Get.arguments;
+    final bool inheritedShow = parentShouldShow ||
+        (currentArgs is Map && currentArgs['shouldShowAd'] == true);
+    final String? inheritedFormat = parentFormat ??
+        (currentArgs is Map ? currentArgs['adFormat']?.toString() : null);
+
+    final cfg = AdController.instance.resolveNodeAdConfig(
+      item: item,
+      explicitShow: inheritedShow ? true : null,
+      explicitFormat: inheritedFormat,
+      title: args['title']?.toString() ?? (item is Map ? item['name']?.toString() : null),
+      nodeId: int.tryParse((args['nodeId'] ?? args['id'] ?? 0).toString()) ?? 0,
+    );
+
+    final bool show = cfg['show'] == true;
+    final String fmt = (cfg['format'] ?? 'banner').toString();
+    args['shouldShowAd'] = show;
+    args['adFormat'] = fmt;
+    if ((args['nodeId'] == null || args['nodeId'] == 0) && item is Map && item['id'] != null) {
+      args['nodeId'] = int.tryParse(item['id'].toString()) ?? 0;
+    }
+
+    if (triggerInterstitial && show && (fmt == 'interstitial' || fmt == 'both')) {
+      AdController.instance.maybeShowInterstitialForNode(
+        item,
+        explicitShow: show,
+        explicitFormat: fmt,
+        title: args['title']?.toString(),
+        nodeId: int.tryParse((args['nodeId'] ?? 0).toString()) ?? 0,
+      );
+    }
+    return args;
+  }
+
   Future<void> fetchAndShowAd({bool force = false}) async {
     if (isLoading) return; // 🛑 Prevent parallel calls
     try {
       isLoading = true;
       final auth = AuthController.instance;
+      if (auth.noAds.value) {
+        ads.clear();
+        return;
+      }
       String url = AppConfig.activeAds;
       if (auth.isLoggedIn.value) {
         url += "?userid=${auth.userId.value}";
@@ -34,6 +339,10 @@ class AdController extends GetxController {
       
       final res = await AppHttpClient.get(Uri.parse(url));
       if (res.statusCode == 200) {
+        if (auth.noAds.value) {
+          ads.clear();
+          return;
+        }
         final List data = jsonDecode(res.body);
         ads.value = data
             .map((e) => AdModel.fromJson(e))
@@ -44,7 +353,9 @@ class AdController extends GetxController {
           _shownThisSession = true;
           // Small delay to let the home screen render first
           await Future.delayed(const Duration(milliseconds: 800));
-          showAdPopup(ads.first);
+          if (!auth.noAds.value) {
+            showAdPopup(ads.first);
+          }
         }
       }
     } catch (_) {
@@ -55,11 +366,146 @@ class AdController extends GetxController {
   }
 
   void showAdPopup(AdModel ad) {
+    if (AuthController.instance.noAds.value) return;
     Get.dialog(
       _AdPopupWidget(ad: ad),
       barrierDismissible: false,
       barrierColor: Colors.black.withOpacity(0.6),
     );
+  }
+}
+
+/// Reusable node-aware Google AdMob banner widget.
+/// Renders zero space when `AuthController.noAds` is true, AdMob is globally disabled,
+/// or the node's ad rules do not permit a banner for the current user's subscription plan.
+class NodeAdBanner extends StatelessWidget {
+  final dynamic item;
+  final bool? explicitShow;
+  final String? explicitFormat;
+  final List<String> navHints;
+  final String? title;
+  final List<String> keywords;
+  final int nodeId;
+  final bool useCurrentRouteArgs;
+
+  const NodeAdBanner({
+    super.key,
+    this.item,
+    this.explicitShow,
+    this.explicitFormat,
+    this.navHints = const <String>[],
+    this.title,
+    this.keywords = const <String>[],
+    this.nodeId = 0,
+    this.useCurrentRouteArgs = false,
+  });
+
+  factory NodeAdBanner.forCurrentRoute({
+    Key? key,
+    List<String> navHints = const <String>[],
+    String? title,
+    List<String> keywords = const <String>[],
+    int nodeId = 0,
+  }) {
+    return NodeAdBanner(
+      key: key,
+      navHints: navHints,
+      title: title,
+      keywords: keywords,
+      nodeId: nodeId,
+      useCurrentRouteArgs: true,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (kIsWeb ||
+        !Get.isRegistered<AdController>() ||
+        !Get.isRegistered<AuthController>()) {
+      return const SizedBox.shrink();
+    }
+
+    return Obx(() {
+      final auth = AuthController.instance;
+      final adCtrl = AdController.instance;
+      if (Get.isRegistered<TreeService>()) {
+        TreeService.instance.fullTree.length;
+      }
+      // Touch reactive dependencies so Obx rebuilds cleanly on updates
+      final bool globalEnabled = adCtrl.admobEnabled.value;
+      final bool userBlockedAds = auth.noAds.value;
+      final _ = auth.subscriptionPlanName.value;
+      final String unitId = adCtrl.activeBannerUnitId;
+
+      if (userBlockedAds || !globalEnabled || unitId.isEmpty) {
+        return const SizedBox.shrink();
+      }
+
+      bool? argShow = explicitShow;
+      String? argFmt = explicitFormat;
+      int resolvedNodeId = nodeId;
+      String? resolvedTitle = title;
+      final List<String> resolvedKws = [...keywords];
+      final List<String> resolvedNavHints = [...navHints];
+
+      if (useCurrentRouteArgs) {
+        final args = Get.arguments;
+        if (args is Map) {
+          if (args['shouldShowAd'] == true) {
+            argShow = true;
+          }
+          if (args['adFormat'] != null) {
+            argFmt = args['adFormat'].toString();
+          }
+          if (resolvedNodeId <= 0) {
+            resolvedNodeId =
+                int.tryParse((args['nodeId'] ?? args['id'] ?? 0).toString()) ?? 0;
+          }
+          if ((resolvedTitle == null || resolvedTitle.isEmpty) &&
+              args['title'] != null) {
+            resolvedTitle = args['title'].toString();
+          }
+          if (args['keyword'] != null &&
+              args['keyword'].toString().trim().isNotEmpty) {
+            resolvedKws.add(args['keyword'].toString().trim());
+          }
+          if (args['keywords'] is List) {
+            for (final k in (args['keywords'] as List)) {
+              final s = k.toString().trim();
+              if (s.isNotEmpty) resolvedKws.add(s);
+            }
+          }
+        }
+        final routeName =
+            Get.currentRoute.trim().replaceFirst(RegExp(r'^/'), '');
+        if (routeName.isNotEmpty && !resolvedNavHints.contains(routeName)) {
+          resolvedNavHints.add(routeName);
+        }
+      }
+
+      final cfg = adCtrl.resolveNodeAdConfig(
+        item: item,
+        explicitShow: argShow,
+        explicitFormat: argFmt,
+        navHints: resolvedNavHints,
+        title: resolvedTitle,
+        keywords: resolvedKws,
+        nodeId: resolvedNodeId,
+      );
+
+      if (cfg['show'] != true) {
+        return const SizedBox.shrink();
+      }
+      final fmt = (cfg['format'] ?? 'banner').toString().toLowerCase();
+      if (fmt != 'banner' && fmt != 'both') {
+        return const SizedBox.shrink();
+      }
+
+      return SafeArea(
+        top: false,
+        child: buildPlatformBannerAdWidget(adUnitId: unitId),
+      );
+    });
   }
 }
 

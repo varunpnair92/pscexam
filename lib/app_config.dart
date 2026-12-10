@@ -114,4 +114,7 @@ static const String updateQualification = "${baseUrl}update-qualification/";
   static const String deviceSessionLogin = "${baseUrl}device-session/login/";
   static const String deviceSessionVerify = "${baseUrl}device-session/verify/";
   static const String deviceSessionLogout = "${baseUrl}device-session/logout/";
+
+  // ================= GOOGLE ADMOB & AD CONTROLS =================
+  static const String adSettings = "${baseUrl}ad-settings/";
 }

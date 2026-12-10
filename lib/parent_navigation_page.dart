@@ -6,6 +6,7 @@ import 'ui_utils.dart';
 import 'auth_controller.dart';
 import 'page_guide_helper.dart';
 import 'syllabus_offline_store.dart';
+import 'ad_controller.dart';
 
 class ParentNavigationPage extends StatelessWidget {
   const ParentNavigationPage({super.key});
@@ -16,6 +17,9 @@ class ParentNavigationPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppTheme.background,
+      bottomNavigationBar: NodeAdBanner.forCurrentRoute(
+        navHints: const ['parentNavigation', 'parentnavigation'],
+      ),
       body: Stack(
         children: [
           AppTheme.buildImmersiveBackground(context),

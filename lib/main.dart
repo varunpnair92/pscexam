@@ -39,6 +39,7 @@ import 'study_hub_features.dart';
 import 'today_in_history_page.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'push_notification_service.dart';
+import 'admob_platform.dart';
 import 'ad_controller.dart';
 import 'navigation_slide_page.dart';
 import 'parent_navigation_page.dart';
@@ -67,6 +68,7 @@ void main() async {
   await Future.wait([
     Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform),
     AppHttpClient.init(),
+    initPlatformMobileAds(),
   ]);
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 

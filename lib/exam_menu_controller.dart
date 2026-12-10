@@ -7,6 +7,7 @@ import 'exam_model.dart';
 import 'home_controller.dart';
 import 'tree_service.dart'; // 🔥 Import TreeService
 import 'syllabus_offline_store.dart';
+import 'ad_controller.dart';
 
 class ExamMenuController extends GetxController {
   String lastEndpoint = "";
@@ -86,7 +87,7 @@ class ExamMenuController extends GetxController {
     final int itemNodeId = int.tryParse((item['id'] ?? 0).toString()) ?? 0;
 
     if (nav.toLowerCase() == 'exambattle' || nav.toLowerCase() == '/exambattle') {
-      Get.toNamed('/exambattle');
+      Get.toNamed('/exambattle', arguments: AdController.applyNodeAdArgs({'title': name}, item));
       return;
     }
 
@@ -99,7 +100,7 @@ class ExamMenuController extends GetxController {
       if (kw != null && kw.trim().isNotEmpty) {
         args['keyword'] = kw.trim();
       }
-      Get.toNamed('/masterkeyword', arguments: args);
+      Get.toNamed('/masterkeyword', arguments: AdController.applyNodeAdArgs(args, item));
       return;
     }
 
@@ -112,11 +113,14 @@ class ExamMenuController extends GetxController {
       if (kw != null && kw.trim().isNotEmpty && kw.trim().toLowerCase() != 'timeline') {
         args['keyword'] = kw.trim();
       }
-      Get.toNamed('/timeline', arguments: args);
+      Get.toNamed('/timeline', arguments: AdController.applyNodeAdArgs(args, item));
       return;
     }
 
     if (navStr == 'navigationSlide' || navStr == '/navigationSlide') {
+      if (item["children"] is List) {
+        AdController.propagateAdToChildren(item, item["children"]);
+      }
       stack.add(items.toList());
       slideStack.add(isSlideView.value);
       items.value = item["children"];
@@ -131,11 +135,11 @@ class ExamMenuController extends GetxController {
       if (kw.isEmpty && item["keywords"] != null && (item["keywords"] as List).isNotEmpty) {
         kw = (item["keywords"] as List).last.toString();
       }
-      Get.toNamed('/examcreate', arguments: {
+      Get.toNamed('/examcreate', arguments: AdController.applyNodeAdArgs({
         'endpoint': item["url"] ?? "",
         'keyword': kw,
         'title': name,
-      });
+      }, item));
       return;
     }
 
@@ -146,11 +150,11 @@ class ExamMenuController extends GetxController {
       } else if (item["keyword"] != null) {
         keywords = [item["keyword"].toString()];
       }
-      Get.toNamed('/syllabusstudy', arguments: {
+      Get.toNamed('/syllabusstudy', arguments: AdController.applyNodeAdArgs({
         'title': name,
         'keywords': keywords,
         if (keywords.isNotEmpty) 'keyword': keywords.last,
-      });
+      }, item));
       return;
     }
 
@@ -164,20 +168,20 @@ class ExamMenuController extends GetxController {
       } else if (item["keyword"] != null) {
         keywords = [item["keyword"].toString()];
       }
-      Get.toNamed('/todayinhistory', arguments: {
+      Get.toNamed('/todayinhistory', arguments: AdController.applyNodeAdArgs({
         'title': name,
         'keywords': keywords,
         if (keywords.isNotEmpty) 'keyword': keywords.last,
-      });
+      }, item));
       return;
     }
 
     if (nav.toLowerCase() == 'quickcheck' || nav.toLowerCase() == '/quickcheck') {
-      Get.toNamed('/quickcheck', arguments: {
+      Get.toNamed('/quickcheck', arguments: AdController.applyNodeAdArgs({
         'node': item,
         'title': name,
         'exam_id': HomeController.resolveNodeExamId(item),
-      });
+      }, item));
       return;
     }
 
@@ -199,16 +203,18 @@ class ExamMenuController extends GetxController {
 
     if (item["url"] != null && item["url"] != "" && nav.isNotEmpty) {
       final route = nav.startsWith('/') ? nav : '/$nav';
-      Get.toNamed(route, arguments: {
+      final isExam = route == '/exam' || route == '/exams' || route == '/examSplash';
+      Get.toNamed(route, arguments: AdController.applyNodeAdArgs({
         "endpoint": item["url"],
         "title": name,
         "offlineDownload": itemOffline,
         "nodeId": itemNodeId,
-      });
+      }, item, triggerInterstitial: !isExam));
       return;
     }
 
     if (item["children"] != null && item["children"].length > 0) {
+      AdController.propagateAdToChildren(item, item["children"]);
       stack.add(items.toList());
       slideStack.add(isSlideView.value);
       items.value = item["children"];

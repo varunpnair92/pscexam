@@ -10,6 +10,7 @@ import 'test_controller.dart';
 import 'exam_model.dart';
 import 'tree_service.dart'; // 🔥 Import TreeService
 import 'syllabus_offline_store.dart';
+import 'ad_controller.dart';
 
 class HomeController extends GetxController {
   // ─── Node tree data ───────────────────────────────────────────
@@ -454,7 +455,7 @@ class HomeController extends GetxController {
 
     // 0. EXPLICIT NAVIGATION TARGETS (Priority)
     if (nav.toLowerCase() == 'exambattle' || nav.toLowerCase() == '/exambattle') {
-      Get.toNamed('/exambattle');
+      Get.toNamed('/exambattle', arguments: AdController.applyNodeAdArgs({'title': name}, item));
       return;
     }
 
@@ -466,10 +467,10 @@ class HomeController extends GetxController {
         keywords = [item["keyword"].toString()];
       }
       String? kw = keywords.isNotEmpty ? keywords.last.trim() : null;
-      Get.toNamed('/masterkeyword', arguments: {
+      Get.toNamed('/masterkeyword', arguments: AdController.applyNodeAdArgs({
         if (kw != null && kw.isNotEmpty) 'keyword': kw,
         'title': name,
-      });
+      }, item));
       return;
     }
 
@@ -492,7 +493,7 @@ class HomeController extends GetxController {
           args['keyword'] = kw;
         }
       }
-      Get.toNamed('/timeline', arguments: args);
+      Get.toNamed('/timeline', arguments: AdController.applyNodeAdArgs(args, item));
       return;
     }
 
@@ -504,12 +505,12 @@ class HomeController extends GetxController {
         keywords = [item["keyword"].toString()];
       }
       final String kw = keywords.isNotEmpty ? keywords.last.trim() : '';
-      Get.toNamed('/keywordSearch', arguments: {
+      Get.toNamed('/keywordSearch', arguments: AdController.applyNodeAdArgs({
         if (kw.isNotEmpty && kw.toLowerCase() != 'search') 'keyword': kw,
         'title': name,
         'offlineDownload': itemOffline,
         'nodeId': itemNodeId,
-      });
+      }, item));
       return;
     }
 
@@ -521,12 +522,12 @@ class HomeController extends GetxController {
         keywords = [item["keyword"].toString()];
       }
       final String kw = keywords.isNotEmpty ? keywords.last.trim() : name;
-      Get.toNamed('/keywordSummary', arguments: {
+      Get.toNamed('/keywordSummary', arguments: AdController.applyNodeAdArgs({
         'keyword': kw,
         'title': name,
         'offlineDownload': itemOffline,
         'nodeId': itemNodeId,
-      });
+      }, item));
       return;
     }
 
@@ -538,28 +539,31 @@ class HomeController extends GetxController {
         keywords = [item["keyword"].toString()];
       }
       String kw = keywords.isNotEmpty ? keywords.last.trim() : (item["name"] ?? "").toString().trim();
-      Get.toNamed('/examcreate', arguments: {
+      Get.toNamed('/examcreate', arguments: AdController.applyNodeAdArgs({
         'endpoint': url,
         'keyword': kw,
         'title': name,
-      });
+      }, item));
       return;
     }
 
     if (nav == 'navigationSlide' || nav == '/navigationSlide') {
-      Get.toNamed('/navigationSlide', arguments: {
+      if (children is List) {
+        AdController.propagateAdToChildren(item, children);
+      }
+      Get.toNamed('/navigationSlide', arguments: AdController.applyNodeAdArgs({
         'items': children,
         'title': name,
         'endpoint': url,
-      });
+      }, item));
       return;
     }
 
     if ((nav == 'dynamicExamList' || nav == '/dynamicExamList') && url.isNotEmpty) {
-      Get.toNamed('/dynamicExamList', arguments: {
+      Get.toNamed('/dynamicExamList', arguments: AdController.applyNodeAdArgs({
         'endpoint': url,
         'title': item['name'] ?? '',
-      });
+      }, item));
       return;
     }
 
@@ -571,16 +575,16 @@ class HomeController extends GetxController {
         keywords = [item['keyword'].toString().trim()];
       }
       final String kw = keywords.isNotEmpty ? keywords.last.trim() : name;
-      Get.toNamed('/studyMode', arguments: {
+      Get.toNamed('/studyMode', arguments: AdController.applyNodeAdArgs({
         'keyword': kw,
         'keywords': keywords,
         'title': name,
-      });
+      }, item));
       return;
     }
 
     if (nav == 'examstorypage' && url.isNotEmpty) {
-      Get.toNamed('/examstorypage', arguments: {'endpoint': url});
+      Get.toNamed('/examstorypage', arguments: AdController.applyNodeAdArgs({'endpoint': url, 'title': name}, item));
       return;
     }
 
@@ -591,11 +595,11 @@ class HomeController extends GetxController {
       } else if (item["keyword"] != null) {
         keywords = [item["keyword"].toString()];
       }
-      Get.toNamed('/syllabusstudy', arguments: {
+      Get.toNamed('/syllabusstudy', arguments: AdController.applyNodeAdArgs({
         'title': name,
         'keywords': keywords,
         if (keywords.isNotEmpty) 'keyword': keywords.last,
-      });
+      }, item));
       return;
     }
 
@@ -609,22 +613,22 @@ class HomeController extends GetxController {
       } else if (item["keyword"] != null) {
         keywords = [item["keyword"].toString()];
       }
-      Get.toNamed('/todayinhistory', arguments: {
+      Get.toNamed('/todayinhistory', arguments: AdController.applyNodeAdArgs({
         'title': name,
         'keywords': keywords,
         if (keywords.isNotEmpty) 'keyword': keywords.last,
         'offlineDownload': itemOffline,
         'nodeId': itemNodeId,
-      });
+      }, item));
       return;
     }
 
     if (nav.toLowerCase() == 'quickcheck' || nav.toLowerCase() == '/quickcheck') {
-      Get.toNamed('/quickcheck', arguments: {
+      Get.toNamed('/quickcheck', arguments: AdController.applyNodeAdArgs({
         'node': item,
         'title': name,
         'exam_id': resolveNodeExamId(item),
-      });
+      }, item));
       return;
     }
 
@@ -651,12 +655,13 @@ class HomeController extends GetxController {
     if (url.isNotEmpty) {
       Get.toNamed(
         '/dynamicMenu',
-        arguments: {'endpoint': url, 'title': name, 'parentNavigation': nav},
+        arguments: AdController.applyNodeAdArgs({'endpoint': url, 'title': name, 'parentNavigation': nav}, item),
       );
     } else if (children != null && (children as List).isNotEmpty) {
+      AdController.propagateAdToChildren(item, children);
       Get.toNamed(
         '/dynamicMenu',
-        arguments: {'items': children, 'title': name, 'parentNavigation': nav},
+        arguments: AdController.applyNodeAdArgs({'items': children, 'title': name, 'parentNavigation': nav}, item),
       );
     } else {
       // It's a leaf node. We need to pass keywords if any.
@@ -677,7 +682,7 @@ class HomeController extends GetxController {
         routeName = '/$routeName';
       }
 
-      Get.toNamed(routeName, arguments: {
+      Get.toNamed(routeName, arguments: AdController.applyNodeAdArgs({
         "title": name, 
         "keywords": keywords,
         "endpoint": url,
@@ -688,7 +693,7 @@ class HomeController extends GetxController {
           AuthController.instance.selectedCourseName.value.trim(),
           if (name.trim().isNotEmpty) name.trim(),
         ],
-      });
+      }, item));
     }
   }
 
@@ -703,18 +708,18 @@ class HomeController extends GetxController {
     final nav = item['navigation'] ?? '';
     final url = item['url'] ?? '';
     if (nav.toLowerCase() == 'exambattle' || nav.toLowerCase() == '/exambattle') {
-      Get.toNamed('/exambattle');
+      Get.toNamed('/exambattle', arguments: AdController.applyNodeAdArgs({'title': item['name'] ?? ''}, item));
     } else if (nav.toLowerCase() == 'examcreate' || nav.toLowerCase() == '/examcreate') {
-      Get.toNamed('/examcreate', arguments: {
+      Get.toNamed('/examcreate', arguments: AdController.applyNodeAdArgs({
         'endpoint': url,
         'keyword': item['keyword'] ?? item['name'] ?? '',
         'title': item['name'] ?? '',
-      });
+      }, item));
     } else if ((nav == 'dynamicExamList' || nav == '/dynamicExamList') && url.isNotEmpty) {
-      Get.toNamed('/dynamicExamList', arguments: {
+      Get.toNamed('/dynamicExamList', arguments: AdController.applyNodeAdArgs({
         'endpoint': url,
         'title': item['name'] ?? '',
-      });
+      }, item));
     } else if (nav.toLowerCase() == 'syllabusstudy' || nav.toLowerCase() == '/syllabusstudy') {
       List<String> keywords = [];
       if (item['keywords'] != null) {
@@ -722,11 +727,11 @@ class HomeController extends GetxController {
       } else if (item['keyword'] != null) {
         keywords = [item['keyword'].toString()];
       }
-      Get.toNamed('/syllabusstudy', arguments: {
+      Get.toNamed('/syllabusstudy', arguments: AdController.applyNodeAdArgs({
         'title': item['name'] ?? 'Syllabus Book',
         'keywords': keywords,
         if (keywords.isNotEmpty) 'keyword': keywords.last,
-      });
+      }, item));
     } else if (nav.toLowerCase() == 'todayinhistory' ||
         nav.toLowerCase() == '/todayinhistory' ||
         nav.toLowerCase() == 'today_in_history' ||
@@ -737,24 +742,24 @@ class HomeController extends GetxController {
       } else if (item['keyword'] != null) {
         keywords = [item['keyword'].toString()];
       }
-      Get.toNamed('/todayinhistory', arguments: {
+      Get.toNamed('/todayinhistory', arguments: AdController.applyNodeAdArgs({
         'title': item['name'] ?? 'Today in History',
         'keywords': keywords,
         if (keywords.isNotEmpty) 'keyword': keywords.last,
-      });
+      }, item));
     } else if (nav.toLowerCase() == 'quickcheck' || nav.toLowerCase() == '/quickcheck') {
-      Get.toNamed('/quickcheck', arguments: {
+      Get.toNamed('/quickcheck', arguments: AdController.applyNodeAdArgs({
         'node': item,
         'title': item['name'] ?? 'Quick Check',
         'exam_id': resolveNodeExamId(item),
-      });
+      }, item));
     } else if (nav == 'studyMode' || nav == '/studyMode') {
-      Get.toNamed('/studyMode', arguments: {
+      Get.toNamed('/studyMode', arguments: AdController.applyNodeAdArgs({
         'keyword': item['keyword'] ?? item['name'] ?? '',
         'title': item['name'] ?? '',
-      });
+      }, item));
     } else if (nav == 'examstorypage' && url.isNotEmpty) {
-      Get.toNamed('/examstorypage', arguments: {'endpoint': url});
+      Get.toNamed('/examstorypage', arguments: AdController.applyNodeAdArgs({'endpoint': url, 'title': item['name'] ?? ''}, item));
     } else if (item['children'] != null &&
         (item['children'] as List).isNotEmpty) {
       Get.toNamed('/home', arguments: {'tab': 1});

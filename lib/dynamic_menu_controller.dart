@@ -9,6 +9,7 @@ import 'story_controller.dart';
 import 'home_controller.dart';
 import 'exam_model.dart';
 import 'syllabus_offline_store.dart';
+import 'ad_controller.dart';
 
 class DynamicMenuController extends GetxController {
   var items = [].obs;
@@ -18,6 +19,9 @@ class DynamicMenuController extends GetxController {
   var navStack = <String>[];
   var slideStack = <bool>[].obs;
   var orientationStack = <String>[].obs;
+  var adStack = <Map<String, dynamic>>[];
+  var shouldShowAd = false.obs;
+  var adFormat = 'banner'.obs;
   var isSlideView = false.obs;
   var orientation = "".obs;
   String currentNav = "";
@@ -31,6 +35,18 @@ class DynamicMenuController extends GetxController {
     final initialItems = args['items'];
     currentNav = args['parentNavigation'] ?? "";
     orientation.value = (args['orientation'] ?? "").toString().toLowerCase();
+
+    if (Get.isRegistered<AdController>()) {
+      final cfg = AdController.instance.resolveNodeAdConfig(
+        explicitShow: args is Map && args['shouldShowAd'] == true ? true : null,
+        explicitFormat: args is Map ? args['adFormat']?.toString() : null,
+        navHints: [if (currentNav.isNotEmpty) currentNav, 'dynamicMenu'],
+        title: title,
+        nodeId: args is Map ? (int.tryParse((args['nodeId'] ?? args['id'] ?? 0).toString()) ?? 0) : 0,
+      );
+      shouldShowAd.value = cfg['show'] == true;
+      adFormat.value = (cfg['format'] ?? 'banner').toString();
+    }
 
     navStack.clear();
     navStack.add(currentNav);
@@ -123,7 +139,12 @@ class DynamicMenuController extends GetxController {
       if (item["keywords"] != null && (item["keywords"] as List).isNotEmpty) {
         kw = item["keywords"].last.toString();
       }
-      Get.toNamed('/keywordSummary', arguments: {'keyword': kw});
+      Get.toNamed('/keywordSummary', arguments: AdController.applyNodeAdArgs(
+        {'keyword': kw, 'title': title, 'offlineDownload': itemOffline, 'nodeId': itemNodeId},
+        item,
+        parentShouldShow: shouldShowAd.value,
+        parentFormat: adFormat.value,
+      ));
       return;
     }
 
@@ -132,11 +153,16 @@ class DynamicMenuController extends GetxController {
       if (item["keywords"] != null && (item["keywords"] as List).isNotEmpty) {
         kw = (item["keywords"] as List).last.toString();
       }
-      Map<String, dynamic> args = {'title': title, 'endpoint': urlStr};
+      Map<String, dynamic> args = {'title': title, 'endpoint': urlStr, 'offlineDownload': itemOffline, 'nodeId': itemNodeId};
       if (kw != null && kw.trim().isNotEmpty && kw.trim().toLowerCase() != 'timeline') {
         args['keyword'] = kw.trim();
       }
-      Get.toNamed('/timeline', arguments: args);
+      Get.toNamed('/timeline', arguments: AdController.applyNodeAdArgs(
+        args,
+        item,
+        parentShouldShow: shouldShowAd.value,
+        parentFormat: adFormat.value,
+      ));
       return;
     }
 
@@ -146,40 +172,57 @@ class DynamicMenuController extends GetxController {
         if (item["keywords"] != null && (item["keywords"] as List).isNotEmpty) {
           kw = (item["keywords"] as List).last.toString();
         }
-        Map<String, dynamic> args = {'title': title, 'endpoint': urlStr};
+        Map<String, dynamic> args = {'title': title, 'endpoint': urlStr, 'offlineDownload': itemOffline, 'nodeId': itemNodeId};
         if (kw != null && kw.trim().isNotEmpty && kw.trim().toLowerCase() != 'timeline') {
           args['keyword'] = kw.trim();
         }
-        Get.toNamed('/timeline', arguments: args);
+        Get.toNamed('/timeline', arguments: AdController.applyNodeAdArgs(
+          args,
+          item,
+          parentShouldShow: shouldShowAd.value,
+          parentFormat: adFormat.value,
+        ));
         return;
       }
       if (navStr == 'navigationSlide' || navStr == '/navigationSlide') {
-        Get.toNamed('/navigationSlide', arguments: {
+        if (item["children"] is List) {
+          AdController.propagateAdToChildren(item, item["children"], parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value);
+        }
+        Get.toNamed('/navigationSlide', arguments: AdController.applyNodeAdArgs({
           'items': item["children"],
           'endpoint': urlStr,
           'title': title,
-        });
+        }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
         return;
       }
 
       if (navStr == 'searchParentNavigation' || navStr.toLowerCase() == 'searchparentnavigation') {
-        Get.toNamed('/searchParentNavigation', arguments: {
+        Get.toNamed('/searchParentNavigation', arguments: AdController.applyNodeAdArgs({
           'keyword': item["keywords"] != null && item["keywords"].isNotEmpty ? item["keywords"].last : (item["keyword"] ?? title),
           'title': title,
-        });
+          'offlineDownload': itemOffline,
+          'nodeId': itemNodeId,
+        }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
         return;
       }
 
       if (navStr == 'parentNavigation' || navStr.toLowerCase() == 'parentnavigation') {
-        Get.toNamed('/parentNavigation', arguments: {
+        Get.toNamed('/parentNavigation', arguments: AdController.applyNodeAdArgs({
           'keyword': item["keywords"] != null && item["keywords"].isNotEmpty ? item["keywords"].last : (item["keyword"] ?? title),
           'title': title,
-        });
+          'offlineDownload': itemOffline,
+          'nodeId': itemNodeId,
+        }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
         return;
       }
 
       if (navStr.toLowerCase() == 'exambattle' || navStr.toLowerCase() == '/exambattle') {
-        Get.toNamed('/exambattle');
+        Get.toNamed('/exambattle', arguments: AdController.applyNodeAdArgs(
+          {'title': title},
+          item,
+          parentShouldShow: shouldShowAd.value,
+          parentFormat: adFormat.value,
+        ));
         return;
       }
 
@@ -190,15 +233,20 @@ class DynamicMenuController extends GetxController {
         } else if (item["keyword"] != null && item["keyword"].toString().trim().isNotEmpty) {
           kw = item["keyword"].toString().trim();
         }
-        Get.toNamed('/masterkeyword', arguments: {
+        Get.toNamed('/masterkeyword', arguments: AdController.applyNodeAdArgs({
           if (kw != null && kw.isNotEmpty) 'keyword': kw,
           'title': title,
-        });
+        }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
         return;
       }
 
       if ((navStr == 'dynamicExamList' || navStr == 'examstorypage') && urlStr.isNotEmpty) {
-        Get.toNamed('/$navStr', arguments: {'endpoint': urlStr, 'title': title});
+        Get.toNamed('/$navStr', arguments: AdController.applyNodeAdArgs(
+          {'endpoint': urlStr, 'title': title},
+          item,
+          parentShouldShow: shouldShowAd.value,
+          parentFormat: adFormat.value,
+        ));
         return;
       }
 
@@ -207,11 +255,11 @@ class DynamicMenuController extends GetxController {
         if (kw.isEmpty && item["keywords"] != null && (item["keywords"] as List).isNotEmpty) {
           kw = (item["keywords"] as List).last.toString();
         }
-        Get.toNamed('/examcreate', arguments: {
+        Get.toNamed('/examcreate', arguments: AdController.applyNodeAdArgs({
           'endpoint': urlStr,
           'keyword': kw,
           'title': title,
-        });
+        }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
         return;
       }
 
@@ -220,7 +268,12 @@ class DynamicMenuController extends GetxController {
         if (item["keywords"] != null && (item["keywords"] as List).isNotEmpty) {
           kw = item["keywords"].last.toString();
         }
-        Get.toNamed('/keywordSummary', arguments: {'keyword': kw});
+        Get.toNamed('/keywordSummary', arguments: AdController.applyNodeAdArgs(
+          {'keyword': kw, 'title': title, 'offlineDownload': itemOffline, 'nodeId': itemNodeId},
+          item,
+          parentShouldShow: shouldShowAd.value,
+          parentFormat: adFormat.value,
+        ));
         return;
       }
 
@@ -259,6 +312,15 @@ class DynamicMenuController extends GetxController {
       if (nav == '/studyFull') Get.delete<StudyController>();
       if (nav == '/story') Get.delete<StoryController>();
 
+      final bool isExamRoute = nav == '/exam' || nav == '/exams' || nav == '/examSplash' || nav == '/studyExam';
+      AdController.applyNodeAdArgs(
+        routeArgs,
+        item,
+        parentShouldShow: shouldShowAd.value,
+        parentFormat: adFormat.value,
+        triggerInterstitial: !isExamRoute,
+      );
+
       if (nav.toLowerCase() == '/syllabusstudy') {
         Get.toNamed('/syllabusstudy', arguments: routeArgs);
         return;
@@ -288,6 +350,19 @@ class DynamicMenuController extends GetxController {
     }
 
     if (item["children"] != null && item["children"].isNotEmpty) {
+      AdController.propagateAdToChildren(item, item["children"], parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value);
+      adStack.add({'show': shouldShowAd.value, 'format': adFormat.value});
+      if (Get.isRegistered<AdController>()) {
+        final cfg = AdController.instance.resolveNodeAdConfig(
+          item: item,
+          explicitShow: shouldShowAd.value ? true : null,
+          explicitFormat: adFormat.value,
+          title: title,
+          nodeId: itemNodeId,
+        );
+        shouldShowAd.value = cfg['show'] == true;
+        adFormat.value = (cfg['format'] ?? 'banner').toString();
+      }
       stack.add(items.toList());
       slideStack.add(isSlideView.value);
       orientationStack.add(orientation.value);
@@ -304,11 +379,28 @@ class DynamicMenuController extends GetxController {
       if (item["keywords"] != null && (item["keywords"] as List).isNotEmpty) {
         kw = item["keywords"].last.toString();
       }
-      Get.toNamed('/keywordSummary', arguments: {'keyword': kw});
+      Get.toNamed('/keywordSummary', arguments: AdController.applyNodeAdArgs(
+        {'keyword': kw, 'title': title, 'offlineDownload': itemOffline, 'nodeId': itemNodeId},
+        item,
+        parentShouldShow: shouldShowAd.value,
+        parentFormat: adFormat.value,
+      ));
       return;
     }
 
     if (item["url"] != null && item["url"] != "") {
+      adStack.add({'show': shouldShowAd.value, 'format': adFormat.value});
+      if (Get.isRegistered<AdController>()) {
+        final cfg = AdController.instance.resolveNodeAdConfig(
+          item: item,
+          explicitShow: shouldShowAd.value ? true : null,
+          explicitFormat: adFormat.value,
+          title: title,
+          nodeId: itemNodeId,
+        );
+        shouldShowAd.value = cfg['show'] == true;
+        adFormat.value = (cfg['format'] ?? 'banner').toString();
+      }
       stack.add(items.toList());
       keys.add(title);
       orientationStack.add(orientation.value);
@@ -357,6 +449,13 @@ class DynamicMenuController extends GetxController {
     }
 
     if (targetNav == '/studyFull') Get.delete<StudyController>();
+    AdController.applyNodeAdArgs(
+      routeArgs,
+      item,
+      parentShouldShow: shouldShowAd.value,
+      parentFormat: adFormat.value,
+      triggerInterstitial: targetNav != '/studyExam',
+    );
     Get.toNamed(targetNav, arguments: routeArgs);
   }
 
@@ -411,6 +510,11 @@ class DynamicMenuController extends GetxController {
       if (slideStack.isNotEmpty) isSlideView.value = slideStack.removeLast();
       if (orientationStack.isNotEmpty) orientation.value = orientationStack.removeLast();
       if (navStack.isNotEmpty) currentNav = navStack.removeLast();
+      if (adStack.isNotEmpty) {
+        final prevAd = adStack.removeLast();
+        shouldShowAd.value = prevAd['show'] == true;
+        adFormat.value = (prevAd['format'] ?? 'banner').toString();
+      }
     } else {
       Get.back();
     }

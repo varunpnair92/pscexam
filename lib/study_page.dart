@@ -8,6 +8,7 @@ import 'auth_controller.dart';
 import 'ui_utils.dart';
 import 'app_theme.dart';
 import 'syllabus_offline_store.dart';
+import 'ad_controller.dart';
 
 class StudyPage extends StatelessWidget {
   final StudyController controller = Get.put(StudyController());
@@ -19,6 +20,13 @@ class StudyPage extends StatelessWidget {
     return Obx(
       () => Scaffold(
         backgroundColor: AppTheme.background,
+        bottomNavigationBar: NodeAdBanner(
+          explicitShow: controller.shouldShowAd.value ? true : null,
+          explicitFormat: controller.adFormat.value,
+          navHints: const ['STUDY', 'studyFull'],
+          title: controller.keys.isNotEmpty ? controller.keys.last : 'Study',
+          nodeId: controller.currentNodeId.value,
+        ),
         body: Stack(
           children: [
             // ─── IMMERSIVE BACKGROUND ───

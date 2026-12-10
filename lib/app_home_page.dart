@@ -20,6 +20,7 @@ import 'ui_utils.dart';
 import 'feature_demo_controller.dart';
 import 'page_guide_helper.dart';
 import 'spotlight_tour.dart';
+import 'ad_controller.dart';
 
 class AppHomePage extends StatelessWidget {
   final HomeController ctrl = Get.put(HomeController());
@@ -86,6 +87,9 @@ class AppHomePage extends StatelessWidget {
       final isDark = ThemeController.instance.isDarkMode.value;
       return Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        bottomNavigationBar: NodeAdBanner.forCurrentRoute(
+          navHints: const ['HOME', 'home', 'appHome'],
+        ),
         body: SafeArea(
           child: Stack(
             children: [

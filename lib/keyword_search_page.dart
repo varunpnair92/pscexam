@@ -10,6 +10,7 @@ import 'page_guide_helper.dart';
 import 'spotlight_tour.dart';
 import 'syllabus_offline_store.dart';
 import 'auth_controller.dart';
+import 'ad_controller.dart';
 
 class KeywordSearchPage extends StatelessWidget {
   final KeywordSearchController ctrl = Get.put(KeywordSearchController());
@@ -161,6 +162,9 @@ class KeywordSearchPage extends StatelessWidget {
           ),
           PageGuideHelper.helpButton(context, PageGuides.keywordSearch, color: _green1),
         ],
+      ),
+      bottomNavigationBar: NodeAdBanner.forCurrentRoute(
+        navHints: const ['keywordSearch', 'keywordsearch'],
       ),
       body: Column(
         children: [

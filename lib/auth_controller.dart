@@ -30,6 +30,7 @@ class AuthController extends GetxController with WidgetsBindingObserver {
   var selectedCourseId = 0.obs; // 🎯 ADD THIS
   var selectedCourseName = "LDC".obs; // 🎯 ADD THIS
   var subscriptionPlanName = "free".obs; // 💎 ADD THIS
+  var noAds = false.obs; // 🚫 Per-user admin ad override
   var sessionToken = "".obs;
   var isLoggedIn = false.obs;
 
@@ -118,6 +119,7 @@ class AuthController extends GetxController with WidgetsBindingObserver {
     selectedCourseId.value = prefs.getInt('selectedCourseId') ?? 0; // 🎯 ADD
     selectedCourseName.value = prefs.getString('selectedCourseName') ?? "LDC"; // 🎯 ADD
     subscriptionPlanName.value = prefs.getString('subscriptionPlanName') ?? "free"; // 💎 ADD
+    noAds.value = prefs.getBool('no_ads') ?? false;
     sessionToken.value = prefs.getString('session_token') ?? "";
     isLoggedIn.value = prefs.getBool('isLoggedIn') ?? false;
 
@@ -141,12 +143,12 @@ class AuthController extends GetxController with WidgetsBindingObserver {
   }
 
   // 💾 Save to SharedPreferences (Legacy/Compact)
-  Future<void> saveSession(int id, String user, String full, String type, {String planName = "free"}) async {
-    return saveSessionExtra(id, user, full, type, user, "", [], planName: planName);
+  Future<void> saveSession(int id, String user, String full, String type, {String planName = "free", bool userNoAds = false}) async {
+    return saveSessionExtra(id, user, full, type, user, "", [], planName: planName, userNoAds: userNoAds);
   }
 
   // 🚀 Save to SharedPreferences (Enhanced)
-  Future<void> saveSessionExtra(int id, String user, String full, String type, String emailVal, String phoneVal, List<int> courseList, {String planName = "free"}) async {
+  Future<void> saveSessionExtra(int id, String user, String full, String type, String emailVal, String phoneVal, List<int> courseList, {String planName = "free", bool userNoAds = false}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('userid', id);
     await prefs.setString('username', user);
@@ -156,6 +158,7 @@ class AuthController extends GetxController with WidgetsBindingObserver {
     await prefs.setString('phone', phoneVal);
     await prefs.setStringList('courses', courseList.map((e) => e.toString()).toList());
     await prefs.setString('subscriptionPlanName', planName); // 💎 ADD
+    await prefs.setBool('no_ads', userNoAds);
     
     // 🎯 Use existing selection or default to first
     if ((prefs.getInt('selectedCourseId') ?? 0) == 0 && courseList.isNotEmpty) {
@@ -173,6 +176,7 @@ class AuthController extends GetxController with WidgetsBindingObserver {
     phone.value = phoneVal;
     courses.value = courseList;
     subscriptionPlanName.value = planName; // 💎 ADD
+    noAds.value = userNoAds;
     isLoggedIn.value = true;
 
     // 🔔 Trigger FCM token registration
@@ -258,6 +262,7 @@ class AuthController extends GetxController with WidgetsBindingObserver {
 
         final planDetails = data['subscription_plan_details'] ?? {};
         final String planName = (planDetails['name'] ?? "free").toString().toLowerCase().trim();
+        final bool userNoAds = (data['no_ads'] == true || profile['no_ads'] == true);
 
         await saveSessionExtra(
           data['userid'] ?? 1,
@@ -268,6 +273,7 @@ class AuthController extends GetxController with WidgetsBindingObserver {
           userPhone,
           userCourses,
           planName: planName,
+          userNoAds: userNoAds,
         );
         // 🚀 Trigger Ad Popup 1 minute after successful login
         if (Get.isRegistered<AdController>()) {
@@ -482,6 +488,7 @@ class AuthController extends GetxController with WidgetsBindingObserver {
     selectedCourseId.value = 0;
     selectedCourseName.value = "LDC";
     subscriptionPlanName.value = "free";
+    noAds.value = false;
 
     Get.offAllNamed('/login');
   }
@@ -553,6 +560,76 @@ class AuthController extends GetxController with WidgetsBindingObserver {
 
     // 2. NEW RULE: If NO plans are specified in the node, show it to ALL users
     return true;
+  }
+
+  // 📢 CENTRALIZED AD VISIBILITY CHECK
+  // Strict override: if admin marked this user with no_ads=true, never show ANY ad.
+  bool canShowAdsForNode(dynamic item) {
+    if (noAds.value) return false;
+    if (item == null) return false;
+
+    bool? serverShouldShow;
+    bool adEnabled = false;
+    bool adForNoPlan = true;
+    List<dynamic> adPlans = [];
+
+    if (item is Map) {
+      if (item.containsKey('should_show_ad') && item['should_show_ad'] != null) {
+        serverShouldShow = (item['should_show_ad'] == true ||
+            item['should_show_ad'] == 1 ||
+            item['should_show_ad'] == 'true');
+      }
+      adEnabled = (item['ad_enabled'] == true ||
+          item['ad_enabled'] == 1 ||
+          item['ad_enabled'] == 'true');
+      if (item.containsKey('ad_for_no_plan') && item['ad_for_no_plan'] != null) {
+        adForNoPlan = (item['ad_for_no_plan'] == true ||
+            item['ad_for_no_plan'] == 1 ||
+            item['ad_for_no_plan'] == 'true');
+      }
+      adPlans = (item['ad_plans'] as List?) ?? [];
+    } else {
+      try {
+        serverShouldShow = (item as dynamic).shouldShowAd as bool?;
+      } catch (_) {}
+      try {
+        adEnabled = ((item as dynamic).adEnabled == true);
+      } catch (_) {}
+      try {
+        adForNoPlan = ((item as dynamic).adForNoPlan != false);
+      } catch (_) {}
+      try {
+        adPlans = ((item as dynamic).adPlans as List?) ?? [];
+      } catch (_) {}
+    }
+
+    if (serverShouldShow != null) {
+      return serverShouldShow;
+    }
+    if (!adEnabled) return false;
+
+    final String userPlan = subscriptionPlanName.value.toLowerCase().trim();
+    if (adPlans.isNotEmpty) {
+      return adPlans.any((p) {
+        final String pName = (p is Map ? (p['name'] ?? '') : p.toString()).toLowerCase().trim();
+        return pName.isNotEmpty && pName == userPlan;
+      });
+    }
+    return adForNoPlan;
+  }
+
+  String resolveNodeAdFormat(dynamic item) {
+    if (item == null) return 'banner';
+    if (item is Map) {
+      final fmt = (item['ad_format'] ?? 'banner').toString().toLowerCase().trim();
+      return fmt.isEmpty ? 'banner' : fmt;
+    }
+    try {
+      final fmt = ((item as dynamic).adFormat ?? 'banner').toString().toLowerCase().trim();
+      return fmt.isEmpty ? 'banner' : fmt;
+    } catch (_) {
+      return 'banner';
+    }
   }
 
   // 🔔 STANDARD PREMIUM ALERT

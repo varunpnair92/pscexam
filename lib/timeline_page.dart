@@ -6,6 +6,7 @@ import 'timeline_model.dart';
 import 'page_guide_helper.dart';
 import 'spotlight_tour.dart';
 import 'syllabus_offline_store.dart';
+import 'ad_controller.dart';
 
 class TimelinePage extends StatelessWidget {
   const TimelinePage({super.key});
@@ -38,6 +39,9 @@ class TimelinePage extends StatelessWidget {
       ],
       builder: (context, tourKeys, _) => Scaffold(
       backgroundColor: AppTheme.background,
+      bottomNavigationBar: NodeAdBanner.forCurrentRoute(
+        navHints: const ['timeline', 'keywordtimeline'],
+      ),
       body: Stack(
         children: [
           AppTheme.buildImmersiveBackground(context),

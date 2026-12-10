@@ -10,6 +10,7 @@ import 'smart_explanation_card.dart';
 import 'study_mode_page.dart';
 import 'read_mode_page.dart';
 import 'syllabus_offline_store.dart';
+import 'ad_controller.dart';
 
 class KeywordSummaryPage extends StatefulWidget {
   const KeywordSummaryPage({super.key});
@@ -323,6 +324,9 @@ class _KeywordSummaryPageState extends State<KeywordSummaryPage> {
               );
             }),
           ],
+        ),
+        bottomNavigationBar: NodeAdBanner.forCurrentRoute(
+          navHints: const ['keywordSummary', 'keywordsummary'],
         ),
         body: Column(
           children: [

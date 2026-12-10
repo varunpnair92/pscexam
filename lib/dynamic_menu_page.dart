@@ -7,6 +7,7 @@ import 'app_theme.dart'; // 🔥 Unified Theme
 import 'navigation_slide_view.dart';
 
 import 'dynamic_story_widget.dart';
+import 'ad_controller.dart';
 
 class DynamicMenuPage extends StatelessWidget {
   final DynamicMenuController ctrl = Get.put(DynamicMenuController());
@@ -17,6 +18,12 @@ class DynamicMenuPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
+      bottomNavigationBar: Obx(() => NodeAdBanner(
+        explicitShow: ctrl.shouldShowAd.value ? true : null,
+        explicitFormat: ctrl.adFormat.value,
+        navHints: [if (ctrl.currentNav.isNotEmpty) ctrl.currentNav, 'dynamicMenu'],
+        title: ctrl.keys.isNotEmpty ? ctrl.keys.last : null,
+      )),
       body: Stack(
         children: [
           // ─── IMMERSIVE BACKGROUND ───
