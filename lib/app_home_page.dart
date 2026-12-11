@@ -232,6 +232,7 @@ class AppHomePage extends StatelessWidget {
     return SliverAppBar(
       expandedHeight: 200, // 🔥 Reduced for better small screen fit
       pinned: true,
+      titleSpacing: 12,
       backgroundColor: _green1,
       flexibleSpace: FlexibleSpaceBar(
         collapseMode: CollapseMode.pin,
@@ -312,41 +313,44 @@ class AppHomePage extends StatelessWidget {
         ),
       ),
       title: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 30,
-            height: 30,
+            width: 28,
+            height: 28,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: Colors.white,
-              border: Border.all(color: Colors.white.withOpacity(0.5), width: 1),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.5), width: 1),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(15),
+              borderRadius: BorderRadius.circular(14),
               child: Image.asset(
                 'assets/psc_logo.jpg',
                 fit: BoxFit.cover,
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          const Text(
-            'PSC Online',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.5,
+          const SizedBox(width: 7),
+          const Flexible(
+            child: Text(
+              'PSC Online',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16.5,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.2,
+              ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 7),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
             decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(0.2)),
+              color: Colors.black.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
             ),
             child: const Row(
               mainAxisSize: MainAxisSize.min,
@@ -354,14 +358,14 @@ class AppHomePage extends StatelessWidget {
                 Icon(
                   Icons.local_fire_department_rounded,
                   color: Color(0xFFFFD700),
-                  size: 16,
+                  size: 14,
                 ),
-                SizedBox(width: 4),
+                SizedBox(width: 3),
                 Text(
                   '3', // Placeholder for daily streak
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 13,
+                    fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -374,11 +378,19 @@ class AppHomePage extends StatelessWidget {
         IconButton(
           key: tourKeys['tourButton'],
           tooltip: 'Interactive Click Tour',
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
+          visualDensity: VisualDensity.compact,
+          iconSize: 20,
           icon: const Icon(Icons.touch_app_rounded, color: Colors.white),
           onPressed: replayTour,
         ),
         IconButton(
           tooltip: 'App Feature Demo',
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
+          visualDensity: VisualDensity.compact,
+          iconSize: 20,
           icon: const Icon(Icons.auto_awesome, color: Colors.amberAccent),
           onPressed: () {
             if (Get.isRegistered<FeatureDemoController>()) {
@@ -387,6 +399,10 @@ class AppHomePage extends StatelessWidget {
           },
         ),
         IconButton(
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
+          visualDensity: VisualDensity.compact,
+          iconSize: 20,
           icon: const Icon(Icons.refresh, color: Colors.white),
           onPressed: () async {
             final auth = AuthController.instance;
@@ -398,6 +414,10 @@ class AppHomePage extends StatelessWidget {
           },
         ),
         Obx(() => IconButton(
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
               icon: Icon(
                 ThemeController.instance.isDarkMode.value
                     ? Icons.brightness_2_rounded
@@ -412,6 +432,10 @@ class AppHomePage extends StatelessWidget {
           () => Stack(
             children: [
               IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
+                visualDensity: VisualDensity.compact,
+                iconSize: 20,
                 icon: const Icon(
                   Icons.notifications_outlined,
                   color: Colors.white,
@@ -424,8 +448,8 @@ class AppHomePage extends StatelessWidget {
               ),
               if (notifCtrl.notifications.isNotEmpty)
                 Positioned(
-                  right: 12,
-                  top: 12,
+                  right: 6,
+                  top: 6,
                   child: Container(
                     padding: const EdgeInsets.all(4),
                     decoration: const BoxDecoration(

@@ -31,7 +31,7 @@ class TreeService extends GetxService {
 
         final res = await AppHttpClient.get(
           Uri.parse(url),
-          ttl: const Duration(minutes: 15),
+          ttl: const Duration(minutes: 1),
           timeout: const Duration(seconds: 15),
           forceRefresh: force,
         );

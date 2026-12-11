@@ -278,7 +278,20 @@ class HomeController extends GetxController {
         examOrder.value = null;
 
         final Set<String> handledKeys = <String>{};
-        _collectBorderlessNodes(data, handledKeys);
+        if (courseNode != null) {
+          _collectBorderlessNodes([courseNode], handledKeys);
+          for (final rawRoot in sortByAppOrder(data)) {
+            if (rawRoot is Map && _isTruthy(rawRoot['is_borderless'])) {
+              final k = _nodeKey(rawRoot);
+              if (!handledKeys.contains(k)) {
+                handledKeys.add(k);
+                borderlessNodes.add(Map<String, dynamic>.from(rawRoot));
+              }
+            }
+          }
+        } else {
+          _collectBorderlessNodes(data, handledKeys);
+        }
 
         if (courseNode != null && courseNode['children'] != null) {
           final List<dynamic> children = sortByAppOrder(List.from(courseNode['children'] ?? []));
