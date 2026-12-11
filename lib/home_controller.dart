@@ -203,7 +203,9 @@ class HomeController extends GetxController {
     handledKeys.add(key);
 
     final String orientation = (node['orientation'] ?? '').toString().trim().toLowerCase();
-    final List<dynamic> rawChildren = List.from(node['children'] ?? []);
+    final List<dynamic> rawChildren = List.from(node['children'] ?? [])
+        .where((c) => !_isTruthy(c is Map ? c['is_borderless'] : null))
+        .toList();
     final List<dynamic> items = rawChildren.isNotEmpty
         ? sortByAppOrder(rawChildren)
         : [node]; // Standalone/leaf node renders as a tappable card itself
@@ -292,19 +294,26 @@ class HomeController extends GetxController {
 
             if (!forceExtra && cName.contains("EXAM") && cName != "LIVEEXAM" && cName != "LIVE EXAMS") {
               handledKeys.add(_nodeKey(child));
-              examCategories.value = sortByAppOrder(List.from(child['children'] ?? []));
+              examCategories.value = sortByAppOrder(List.from(child['children'] ?? []))
+                  .where((e) => !_isTruthy(e is Map ? e['is_borderless'] : null))
+                  .toList();
               examSectionName.value = child['name'] ?? "Exam Categories";
               examOrder.value = parseAppOrder(child['app_order']);
               if (orientation.isNotEmpty) examOrientation.value = orientation;
             } else if (!forceExtra && (cName.contains("GUI1") || cName.contains("ATTEMPT"))) {
               handledKeys.add(_nodeKey(child));
-              attemptCategories.value = sortByAppOrder(List.from(child['children'] ?? []));
+              attemptCategories.value = sortByAppOrder(List.from(child['children'] ?? []))
+                  .where((e) => !_isTruthy(e is Map ? e['is_borderless'] : null))
+                  .toList();
               attemptSectionName.value = child['name'] ?? "Attempts";
               attemptOrder.value = parseAppOrder(child['app_order']);
               if (orientation.isNotEmpty) attemptOrientation.value = orientation;
             } else if (!forceExtra && cName.contains("BOOSTER")) {
               handledKeys.add(_nodeKey(child));
-              boosterTopics.addAll(sortByAppOrder(List.from(child['children'] ?? [])));
+              boosterTopics.addAll(
+                sortByAppOrder(List.from(child['children'] ?? []))
+                    .where((e) => !_isTruthy(e is Map ? e['is_borderless'] : null)),
+              );
               boosterSectionName.value = child['name'] ?? "Booster";
               boosterOrder.value = parseAppOrder(child['app_order']);
               if (orientation.isNotEmpty) boosterOrientation.value = orientation;
@@ -323,7 +332,9 @@ class HomeController extends GetxController {
           final examNode = data.firstWhereOrNull((e) => e['name'] == 'EXAM');
           if (examNode != null) {
             handledKeys.add(_nodeKey(examNode));
-            examCategories.value = sortByAppOrder(List.from(examNode['children'] ?? []));
+            examCategories.value = sortByAppOrder(List.from(examNode['children'] ?? []))
+                .where((e) => !_isTruthy(e is Map ? e['is_borderless'] : null))
+                .toList();
             examOrder.value = parseAppOrder(examNode['app_order']);
             final orient = (examNode['orientation'] ?? "").toString().trim().toLowerCase();
             if (orient.isNotEmpty) examOrientation.value = orient;
@@ -332,7 +343,9 @@ class HomeController extends GetxController {
           final gui1Node = data.firstWhereOrNull((e) => e['name'] == 'GUI1');
           if (gui1Node != null) {
             handledKeys.add(_nodeKey(gui1Node));
-            attemptCategories.value = sortByAppOrder(List.from(gui1Node['children'] ?? []));
+            attemptCategories.value = sortByAppOrder(List.from(gui1Node['children'] ?? []))
+                .where((e) => !_isTruthy(e is Map ? e['is_borderless'] : null))
+                .toList();
             attemptOrder.value = parseAppOrder(gui1Node['app_order']);
             final orient = (gui1Node['orientation'] ?? "").toString().trim().toLowerCase();
             if (orient.isNotEmpty) attemptOrientation.value = orient;
@@ -341,7 +354,10 @@ class HomeController extends GetxController {
           final boosterNode = findNodeByName('booster', data);
           if (boosterNode != null) {
             handledKeys.add(_nodeKey(boosterNode));
-            boosterTopics.addAll(sortByAppOrder(List.from(boosterNode['children'] ?? [])));
+            boosterTopics.addAll(
+              sortByAppOrder(List.from(boosterNode['children'] ?? []))
+                  .where((e) => !_isTruthy(e is Map ? e['is_borderless'] : null)),
+            );
             boosterOrder.value = parseAppOrder(boosterNode['app_order']);
             final orient = (boosterNode['orientation'] ?? "").toString().trim().toLowerCase();
             if (orient.isNotEmpty) boosterOrientation.value = orient;

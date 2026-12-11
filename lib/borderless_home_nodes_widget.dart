@@ -2,11 +2,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'home_controller.dart';
+import 'ui_utils.dart';
 
-/// Borderless home node strip placed directly below Flash News.
-/// Renders each node with no border, ONLY its node name, a distinct textured
-/// multi-stop color palette, and a continuous subtle shimmer/glow effect so
-/// users spot it right away.
+/// Borderless horizontally scrollable round-icon strip placed directly below
+/// Flash News. Has no outer block/card/border, displays ONLY the node name,
+/// and gives each item a distinct textured circular badge with a cool icon
+/// and subtle animated sheen/glow so users immediately notice it.
 class BorderlessHomeNodesSection extends StatefulWidget {
   const BorderlessHomeNodesSection({super.key});
 
@@ -21,11 +22,11 @@ class _BorderlessHomeNodesSectionState extends State<BorderlessHomeNodesSection>
   late final AnimationController _effectCtrl;
 
   static const List<List<Color>> _palettes = [
-    [Color(0xFF4338CA), Color(0xFF7C3AED)], // Indigo -> Violet
-    [Color(0xFF0F766E), Color(0xFF0EA5E9)], // Teal -> Sky Blue
-    [Color(0xFFBE185D), Color(0xFFF97316)], // Berry -> Coral Orange
-    [Color(0xFF1D4ED8), Color(0xFF06B6D4)], // Royal Blue -> Cyan
-    [Color(0xFF6D28D9), Color(0xFFEC4899)], // Deep Purple -> Pink
+    [Color(0xFF4F46E5), Color(0xFF9333EA)], // Indigo -> Violet
+    [Color(0xFF0D9488), Color(0xFF0284C7)], // Teal -> Ocean Blue
+    [Color(0xFFE11D48), Color(0xFFF97316)], // Rose -> Coral Orange
+    [Color(0xFF2563EB), Color(0xFF06B6D4)], // Royal Blue -> Cyan
+    [Color(0xFF7C3AED), Color(0xFFEC4899)], // Purple -> Magenta
   ];
 
   @override
@@ -43,6 +44,39 @@ class _BorderlessHomeNodesSectionState extends State<BorderlessHomeNodesSection>
     super.dispose();
   }
 
+  IconData _pickCoolIcon(Map<String, dynamic> node) {
+    final String nav = (node['navigation'] ?? '').toString().toLowerCase();
+    final String name = (node['name'] ?? '').toString().toLowerCase();
+    if (nav.contains('knowledgeflashcard') ||
+        nav.contains('flashcard') ||
+        name.contains('flashcard')) {
+      return Icons.bolt_rounded;
+    }
+    if (nav.contains('knowledgecapsule') || name.contains('capsule')) {
+      return Icons.auto_awesome_rounded;
+    }
+    if (nav.contains('exambattle') || name.contains('battle')) {
+      return Icons.military_tech_rounded;
+    }
+    if (nav.contains('examcreate')) {
+      return Icons.quiz_rounded;
+    }
+    if (nav.contains('timeline')) {
+      return Icons.timeline_rounded;
+    }
+    if (nav.contains('todayinhistory') || nav.contains('today_in_history')) {
+      return Icons.today_rounded;
+    }
+    if (nav.contains('quickcheck')) {
+      return Icons.poll_rounded;
+    }
+    if (nav.contains('summary') || nav.contains('studymode')) {
+      return Icons.auto_stories_rounded;
+    }
+    final IconData mapped = UIUtils.getIconForName(name);
+    return mapped == Icons.folder_rounded ? Icons.flash_on_rounded : mapped;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Obx(() {
@@ -50,90 +84,111 @@ class _BorderlessHomeNodesSectionState extends State<BorderlessHomeNodesSection>
       if (nodes.isEmpty) return const SizedBox.shrink();
 
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-        child: nodes.length == 1
-            ? _buildBorderlessPill(nodes.first, 0, fullWidth: true)
-            : Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: List.generate(nodes.length, (idx) {
-                  return _buildBorderlessPill(nodes[idx], idx, fullWidth: false);
-                }),
-              ),
+        padding: const EdgeInsets.only(top: 6, bottom: 2),
+        child: SizedBox(
+          height: 92,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            itemCount: nodes.length,
+            itemBuilder: (context, index) {
+              return _buildRoundBorderlessItem(nodes[index], index);
+            },
+          ),
+        ),
       );
     });
   }
 
-  Widget _buildBorderlessPill(
-    Map<String, dynamic> node,
-    int index, {
-    required bool fullWidth,
-  }) {
+  Widget _buildRoundBorderlessItem(Map<String, dynamic> node, int index) {
     final String name = (node['name'] ?? '').toString().trim();
     if (name.isEmpty) return const SizedBox.shrink();
     final List<Color> colors = _palettes[index % _palettes.length];
+    final IconData icon = _pickCoolIcon(node);
 
     return GestureDetector(
       onTap: () => ctrl.navigateAttemptCategory(node),
-      child: AnimatedBuilder(
-        animation: _effectCtrl,
-        builder: (context, child) {
-          final double t = _effectCtrl.value;
-          final double pulse = 0.5 + 0.5 * math.sin(t * 2 * math.pi);
-          return Container(
-            width: fullWidth ? double.infinity : null,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: [
-                BoxShadow(
-                  color: colors.first.withValues(alpha: 0.22 + 0.14 * pulse),
-                  blurRadius: 10 + 6 * pulse,
-                  spreadRadius: 0.5 * pulse,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: CustomPaint(
-                painter: _BorderlessTexturePainter(
-                  colors: colors,
-                  patternIndex: index,
-                  sheenProgress: t,
-                ),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: fullWidth ? 18 : 16,
-                    vertical: 11,
+      child: SizedBox(
+        width: 78,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedBuilder(
+              animation: _effectCtrl,
+              builder: (context, child) {
+                final double t = _effectCtrl.value;
+                final double pulse = 0.5 + 0.5 * math.sin(t * 2 * math.pi);
+                return Container(
+                  width: 58,
+                  height: 58,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: colors.first.withValues(alpha: 0.25 + 0.16 * pulse),
+                        blurRadius: 10 + 6 * pulse,
+                        spreadRadius: 1.0 * pulse,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
                   ),
-                  child: Text(
-                    name,
-                    textAlign: fullWidth ? TextAlign.center : TextAlign.left,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.3,
+                  child: ClipOval(
+                    child: CustomPaint(
+                      painter: _RoundTexturePainter(
+                        colors: colors,
+                        patternIndex: index,
+                        sheenProgress: t,
+                      ),
+                      child: Center(
+                        child: Icon(
+                          icon,
+                          size: 26,
+                          color: Colors.white,
+                          shadows: const [
+                            Shadow(
+                              color: Colors.black26,
+                              blurRadius: 6,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
+                );
+              },
+            ),
+            const SizedBox(height: 6),
+            SizedBox(
+              width: 72,
+              child: Text(
+                name,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.15,
+                  color: Color(0xFF0D3320),
                 ),
               ),
             ),
-          );
-        },
+          ],
+        ),
       ),
     );
   }
 }
 
-class _BorderlessTexturePainter extends CustomPainter {
+class _RoundTexturePainter extends CustomPainter {
   final List<Color> colors;
   final int patternIndex;
   final double sheenProgress;
 
-  _BorderlessTexturePainter({
+  _RoundTexturePainter({
     required this.colors,
     required this.patternIndex,
     required this.sheenProgress,
@@ -150,16 +205,16 @@ class _BorderlessTexturePainter extends CustomPainter {
       ).createShader(rect);
     canvas.drawRect(rect, bgPaint);
 
-    // Subtle geometric texture distinct per index
+    // Distinct geometric texture inside circle
     final Paint texPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.11)
+      ..color = Colors.white.withValues(alpha: 0.14)
       ..strokeWidth = 1.2
       ..style = PaintingStyle.stroke;
 
-    final int variant = patternIndex % 3;
+    final int variant = patternIndex % 4;
     if (variant == 0) {
-      // Diagonal micro-stripes texture
-      for (double x = -size.height; x < size.width + size.height; x += 12) {
+      // Diagonal micro-stripes
+      for (double x = -size.height; x < size.width + size.height; x += 9) {
         canvas.drawLine(
           Offset(x, size.height),
           Offset(x + size.height, 0),
@@ -167,18 +222,24 @@ class _BorderlessTexturePainter extends CustomPainter {
         );
       }
     } else if (variant == 1) {
-      // Polka-dot mesh texture
+      // Polka dot mesh
       final Paint dotPaint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.13)
+        ..color = Colors.white.withValues(alpha: 0.16)
         ..style = PaintingStyle.fill;
-      for (double x = 8; x < size.width; x += 14) {
-        for (double y = 6; y < size.height; y += 12) {
-          canvas.drawCircle(Offset(x, y), 1.5, dotPaint);
+      for (double x = 6; x < size.width; x += 11) {
+        for (double y = 6; y < size.height; y += 11) {
+          canvas.drawCircle(Offset(x, y), 1.4, dotPaint);
         }
       }
+    } else if (variant == 2) {
+      // Concentric ripple arcs
+      final Offset center = Offset(size.width * 0.8, size.height * 0.2);
+      for (double r = 12; r <= 72; r += 12) {
+        canvas.drawCircle(center, r, texPaint);
+      }
     } else {
-      // Cross-hatch / diamond texture
-      for (double x = -size.height; x < size.width + size.height; x += 16) {
+      // Cross-hatch diamond mesh
+      for (double x = -size.height; x < size.width + size.height; x += 12) {
         canvas.drawLine(
           Offset(x, 0),
           Offset(x + size.height, size.height),
@@ -192,14 +253,14 @@ class _BorderlessTexturePainter extends CustomPainter {
       }
     }
 
-    // Smooth animated shimmer sheen to easily catch user attention
-    final double startX = -size.width * 0.4 + (size.width * 1.8) * sheenProgress;
-    final Rect sheenRect = Rect.fromLTWH(startX, 0, size.width * 0.35, size.height);
+    // Smooth diagonal light-sheen sweep
+    final double startX = -size.width * 0.5 + (size.width * 2.0) * sheenProgress;
+    final Rect sheenRect = Rect.fromLTWH(startX, 0, size.width * 0.42, size.height);
     final Paint sheenPaint = Paint()
       ..shader = LinearGradient(
         colors: [
           Colors.white.withValues(alpha: 0.0),
-          Colors.white.withValues(alpha: 0.24),
+          Colors.white.withValues(alpha: 0.28),
           Colors.white.withValues(alpha: 0.0),
         ],
         begin: Alignment.topLeft,
@@ -209,7 +270,7 @@ class _BorderlessTexturePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _BorderlessTexturePainter oldDelegate) {
+  bool shouldRepaint(covariant _RoundTexturePainter oldDelegate) {
     return oldDelegate.sheenProgress != sheenProgress ||
         oldDelegate.patternIndex != patternIndex;
   }
