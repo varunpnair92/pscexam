@@ -548,6 +548,25 @@ class StudyController extends GetxController {
       return;
     }
 
+    if (lowerNav == "knowledgeflashcard" ||
+        lowerNav == "/knowledgeflashcard" ||
+        lowerNav == "quickknowledgeflashcard" ||
+        lowerNav == "/quickknowledgeflashcard") {
+      Get.toNamed("/knowledgeFlashcard", arguments: AdController.applyNodeAdArgs({
+        "title": name,
+        "nodeId": itemNodeId,
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
+      return;
+    }
+
+    if (lowerNav == "knowledgecapsule" || lowerNav == "/knowledgecapsule") {
+      Get.toNamed("/knowledgeCapsule", arguments: AdController.applyNodeAdArgs({
+        "title": name,
+        "nodeId": itemNodeId,
+      }, item, parentShouldShow: shouldShowAd.value, parentFormat: adFormat.value));
+      return;
+    }
+
     if (lowerNav == "examcreate" || lowerNav == "/examcreate") {
       Get.toNamed("/examcreate", arguments: AdController.applyNodeAdArgs({
         "endpoint": itemUrl,

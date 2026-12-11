@@ -217,7 +217,31 @@ class DynamicMenuController extends GetxController {
         return;
       }
 
-      if (navStr.toLowerCase() == 'exambattle' || navStr.toLowerCase() == '/exambattle') {
+      final String navLower = navStr.toLowerCase();
+      if (navLower == 'knowledgeflashcard' ||
+          navLower == '/knowledgeflashcard' ||
+          navLower == 'quickknowledgeflashcard' ||
+          navLower == '/quickknowledgeflashcard') {
+        Get.toNamed('/knowledgeFlashcard', arguments: AdController.applyNodeAdArgs(
+          {'title': title, 'nodeId': itemNodeId},
+          item,
+          parentShouldShow: shouldShowAd.value,
+          parentFormat: adFormat.value,
+        ));
+        return;
+      }
+
+      if (navLower == 'knowledgecapsule' || navLower == '/knowledgecapsule') {
+        Get.toNamed('/knowledgeCapsule', arguments: AdController.applyNodeAdArgs(
+          {'title': title, 'nodeId': itemNodeId},
+          item,
+          parentShouldShow: shouldShowAd.value,
+          parentFormat: adFormat.value,
+        ));
+        return;
+      }
+
+      if (navLower == 'exambattle' || navLower == '/exambattle') {
         Get.toNamed('/exambattle', arguments: AdController.applyNodeAdArgs(
           {'title': title},
           item,

@@ -73,8 +73,9 @@ static const String updateQualification = "${baseUrl}update-qualification/";
   static const String masterKeywordPoints = "${baseUrl}master-keyword-points/";
   static const String parentKeywordPoints = "${baseUrl}parent-keyword-points/";
 
-  // ================= KEYWORD SUMMARY KNOWLEDGE CAPSULE =================
+  // ================= KEYWORD SUMMARY KNOWLEDGE CAPSULE & FLASHCARD =================
   static const String keywordSummaryKnowledgeCapsule = "${baseUrl}keyword-summary-knowledge-capsule/";
+  static const String keywordSummaryKnowledgeFlashcard = "${baseUrl}keyword-summary-knowledge-flashcard/";
 
   // ================= KEYWORD TIMELINE =================
   static const String keywordTimeline = "${baseUrl}keywordtimeline/";

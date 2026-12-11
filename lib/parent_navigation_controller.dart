@@ -60,6 +60,19 @@ class ParentNavigationController extends GetxController {
   void onNodeTap(ParentNavigationNode node) {
     final nav = (node.navigation ?? "").toLowerCase().trim();
 
+    if (nav == 'knowledgeflashcard' ||
+        nav == '/knowledgeflashcard' ||
+        nav == 'quickknowledgeflashcard' ||
+        nav == '/quickknowledgeflashcard') {
+      Get.toNamed('/knowledgeFlashcard', arguments: {"title": node.name});
+      return;
+    }
+
+    if (nav == 'knowledgecapsule' || nav == '/knowledgecapsule') {
+      Get.toNamed('/knowledgeCapsule', arguments: {"title": node.name});
+      return;
+    }
+
     if (nav == 'exambattle' || nav == '/exambattle') {
       Get.toNamed('/exambattle');
       return;

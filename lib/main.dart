@@ -48,6 +48,7 @@ import 'keyword_details_page.dart';
 import 'keyword_summary_page.dart';
 import 'tree_service.dart'; // 🔥 Import TreeService
 import 'keyword_summary_capsule_page.dart';
+import 'keyword_summary_flashcard_page.dart';
 import 'timeline_page.dart';
 import 'graph_view_page.dart';
 import 'study_search_page.dart';
@@ -172,8 +173,10 @@ class MyApp extends StatelessWidget {
         // 📝 KEYWORD SUMMARY
         GetPage(name: '/keywordSummary', page: () => KeywordSummaryPage()),
         
-        // 🧠 KNOWLEDGE CAPSULE
+        // 🧠 KNOWLEDGE CAPSULE & FLASHCARD
         GetPage(name: '/knowledgeCapsule', page: () => KeywordSummaryKnowledgeCapsulePage()),
+        GetPage(name: '/knowledgeFlashcard', page: () => KeywordSummaryKnowledgeFlashcardPage()),
+        GetPage(name: '/quickKnowledgeFlashcard', page: () => KeywordSummaryKnowledgeFlashcardPage()),
 
         // ⏳ TIMELINE
         GetPage(name: '/timeline', page: () => const TimelinePage()),

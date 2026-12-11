@@ -12,6 +12,7 @@ import 'notification_controller.dart';
 import 'notification_overlay.dart';
 import 'knowledge_capsule_overlay.dart';
 import 'news_ticker_widget.dart';
+import 'borderless_home_nodes_widget.dart';
 import 'booster_story_widget.dart';
 import 'dynamic_story_widget.dart';
 import 'quick_check_widget.dart';
@@ -124,6 +125,7 @@ class AppHomePage extends StatelessWidget {
                           delegate: SliverChildListDelegate([
                             const SizedBox(height: 6),
                             const NewsTickerWidget(), // 📰 Flash News
+                            const BorderlessHomeNodesSection(), // ✨ Borderless Nodes
                             const SizedBox(height: 4),
                             ..._buildUpperDynamicSections(ctrl),
                             const SizedBox(height: 4),

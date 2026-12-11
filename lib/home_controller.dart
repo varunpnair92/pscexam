@@ -25,6 +25,7 @@ class HomeController extends GetxController {
   var boosterSectionName = "Booster".obs; // 🎯 Dynamic
   var boosterOrientation = "collapse".obs;
   var extraDynamicCategories = <Map<String, dynamic>>[].obs; // 🎯 For unknown nodes
+  var borderlessNodes = <Map<String, dynamic>>[].obs; // ✨ Borderless nodes below Flash News
   final RxnInt boosterOrder = RxnInt();
   final RxnInt attemptOrder = RxnInt();
   final RxnInt examOrder = RxnInt();
@@ -168,12 +169,37 @@ class HomeController extends GetxController {
     return 0;
   }
 
+  void _collectBorderlessNodes(
+    List<dynamic> nodes,
+    Set<String> handledKeys,
+  ) {
+    for (final raw in sortByAppOrder(nodes)) {
+      if (raw is! Map) continue;
+      final node = Map<String, dynamic>.from(raw);
+      if (_isTruthy(node['is_borderless'])) {
+        final key = _nodeKey(node);
+        if (!handledKeys.contains(key)) {
+          handledKeys.add(key);
+          borderlessNodes.add(node);
+        }
+      }
+      if (node['children'] is List && (node['children'] as List).isNotEmpty) {
+        _collectBorderlessNodes(node['children'] as List, handledKeys);
+      }
+    }
+  }
+
   void _addExtraSectionFromNode(
     Map<String, dynamic> node,
     Set<String> handledKeys,
   ) {
     final key = _nodeKey(node);
     if (handledKeys.contains(key)) return;
+    if (_isTruthy(node['is_borderless'])) {
+      handledKeys.add(key);
+      borderlessNodes.add(node);
+      return;
+    }
     handledKeys.add(key);
 
     final String orientation = (node['orientation'] ?? '').toString().trim().toLowerCase();
@@ -244,11 +270,13 @@ class HomeController extends GetxController {
         boosterTopics.clear();
         studyTopics.clear();
         extraDynamicCategories.clear();
+        borderlessNodes.clear();
         boosterOrder.value = null;
         attemptOrder.value = null;
         examOrder.value = null;
 
         final Set<String> handledKeys = <String>{};
+        _collectBorderlessNodes(data, handledKeys);
 
         if (courseNode != null && courseNode['children'] != null) {
           final List<dynamic> children = sortByAppOrder(List.from(courseNode['children'] ?? []));
@@ -356,6 +384,11 @@ class HomeController extends GetxController {
         _collectShowInAppNodes(data, handledKeys);
 
         // Sort extra dynamic sections by optional `app_order` while preserving default order when blank
+        final sortedBorderless = sortByAppOrder(borderlessNodes.toList());
+        borderlessNodes.value = sortedBorderless
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+
         final sortedExtras = sortByAppOrder(extraDynamicCategories.toList());
         extraDynamicCategories.value = sortedExtras
             .map((e) => Map<String, dynamic>.from(e as Map))
@@ -454,7 +487,27 @@ class HomeController extends GetxController {
     final int itemNodeId = int.tryParse((item['id'] ?? 0).toString()) ?? 0;
 
     // 0. EXPLICIT NAVIGATION TARGETS (Priority)
-    if (nav.toLowerCase() == 'exambattle' || nav.toLowerCase() == '/exambattle') {
+    final String navLower = nav.toLowerCase();
+    if (navLower == 'knowledgeflashcard' ||
+        navLower == '/knowledgeflashcard' ||
+        navLower == 'quickknowledgeflashcard' ||
+        navLower == '/quickknowledgeflashcard') {
+      Get.toNamed('/knowledgeFlashcard', arguments: AdController.applyNodeAdArgs({
+        'title': name,
+        'nodeId': itemNodeId,
+      }, item));
+      return;
+    }
+
+    if (navLower == 'knowledgecapsule' || navLower == '/knowledgecapsule') {
+      Get.toNamed('/knowledgeCapsule', arguments: AdController.applyNodeAdArgs({
+        'title': name,
+        'nodeId': itemNodeId,
+      }, item));
+      return;
+    }
+
+    if (navLower == 'exambattle' || navLower == '/exambattle') {
       Get.toNamed('/exambattle', arguments: AdController.applyNodeAdArgs({'title': name}, item));
       return;
     }
@@ -709,7 +762,19 @@ class HomeController extends GetxController {
 
     final nav = item['navigation'] ?? '';
     final url = item['url'] ?? '';
-    if (nav.toLowerCase() == 'exambattle' || nav.toLowerCase() == '/exambattle') {
+    final String navLower = nav.toString().trim().toLowerCase();
+    if (navLower == 'knowledgeflashcard' ||
+        navLower == '/knowledgeflashcard' ||
+        navLower == 'quickknowledgeflashcard' ||
+        navLower == '/quickknowledgeflashcard') {
+      Get.toNamed('/knowledgeFlashcard', arguments: AdController.applyNodeAdArgs({
+        'title': item['name'] ?? 'Knowledge Flashcard',
+      }, item));
+    } else if (navLower == 'knowledgecapsule' || navLower == '/knowledgecapsule') {
+      Get.toNamed('/knowledgeCapsule', arguments: AdController.applyNodeAdArgs({
+        'title': item['name'] ?? 'Knowledge Capsule',
+      }, item));
+    } else if (navLower == 'exambattle' || navLower == '/exambattle') {
       Get.toNamed('/exambattle', arguments: AdController.applyNodeAdArgs({'title': item['name'] ?? ''}, item));
     } else if (nav.toLowerCase() == 'examcreate' || nav.toLowerCase() == '/examcreate') {
       Get.toNamed('/examcreate', arguments: AdController.applyNodeAdArgs({

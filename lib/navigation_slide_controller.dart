@@ -112,6 +112,20 @@ class NavigationSlideController extends GetxController {
       return;
     }
 
+    final String navLower = navStr.toLowerCase();
+    if (navLower == 'knowledgeflashcard' ||
+        navLower == '/knowledgeflashcard' ||
+        navLower == 'quickknowledgeflashcard' ||
+        navLower == '/quickknowledgeflashcard') {
+      Get.toNamed('/knowledgeFlashcard', arguments: {'title': title});
+      return;
+    }
+
+    if (navLower == 'knowledgecapsule' || navLower == '/knowledgecapsule') {
+      Get.toNamed('/knowledgeCapsule', arguments: {'title': title});
+      return;
+    }
+
     // 2. URL -> Push to a new view or list
     if (navStr.toLowerCase() == 'exambattle' || navStr.toLowerCase() == '/exambattle') {
       Get.toNamed('/exambattle');
