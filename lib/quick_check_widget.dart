@@ -137,7 +137,9 @@ class _QuickCheckSectionWidgetState extends State<QuickCheckSectionWidget> {
     super.didUpdateWidget(oldWidget);
     final int newId = widget.explicitExamId ?? HomeController.resolveNodeExamId(widget.node);
     final int oldId = oldWidget.explicitExamId ?? HomeController.resolveNodeExamId(oldWidget.node);
-    if (newId != oldId || (widget.node['name'] ?? '') != (oldWidget.node['name'] ?? '')) {
+    if (newId != oldId ||
+        (widget.node['name'] ?? '') != (oldWidget.node['name'] ?? '') ||
+        ((_hasError || _questions.isEmpty) && !_isLoading)) {
       _loadQuickCheckExam();
     }
   }
