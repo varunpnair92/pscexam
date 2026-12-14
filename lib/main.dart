@@ -26,6 +26,7 @@ import 'global_analysis_page.dart';
 import 'characteristic_page.dart';
 import 'news_feeder_page.dart';
 import 'splash_page.dart';
+import 'similar_questions_page.dart';
 import 'app_theme.dart';
 import 'theme_controller.dart';
 import 'exam_splash_page.dart'; // 🔥 Import ExamSplashPage
@@ -189,6 +190,9 @@ class MyApp extends StatelessWidget {
 
         // 🎯 CREATE EXAM BY KEYWORD
         GetPage(name: '/examcreate', page: () => const ExamCreatePage()),
+
+        // 🔍 SIMILAR QUESTIONS
+        GetPage(name: '/similarquestionpage', page: () => const SimilarQuestionsPage()),
 
         // ⚔️ EXAM BATTLE
         GetPage(name: '/exambattle', page: () => const ExamBattlePage()),
