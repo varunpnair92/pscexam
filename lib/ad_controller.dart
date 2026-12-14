@@ -284,7 +284,7 @@ class AdController extends GetxController {
             ),
             onPressed: () async {
               if (admobEnabled.value && activeInterstitialUnitId.isNotEmpty) {
-                loadAndShowPlatformInterstitialAd(adUnitId: activeInterstitialUnitId);
+                await loadAndShowPlatformInterstitialAd(adUnitId: activeInterstitialUnitId);
               }
               if (nodeId > 0 && auth.userId.value > 0) {
                 try {
