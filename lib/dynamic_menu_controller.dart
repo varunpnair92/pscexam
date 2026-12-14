@@ -122,6 +122,10 @@ class DynamicMenuController extends GetxController {
       auth.showPremiumAlert();
       return;
     }
+    if (Get.isRegistered<AdController>() &&
+        !await AdController.instance.ensureNodeUnlocked(item)) {
+      return;
+    }
 
     final String title = getTitle(item);
     final String navStr = item["navigation"]?.toString().trim() ?? '';
@@ -488,6 +492,10 @@ class DynamicMenuController extends GetxController {
     final auth = AuthController.instance;
     if (!auth.canAccess(item)) {
       auth.showPremiumAlert();
+      return;
+    }
+    if (Get.isRegistered<AdController>() &&
+        !await AdController.instance.ensureNodeUnlocked(item)) {
       return;
     }
 

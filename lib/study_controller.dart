@@ -389,11 +389,15 @@ class StudyController extends GetxController {
   }
 
   /// TILE CLICK
-  void onTileTap(dynamic item) {
+  Future<void> onTileTap(dynamic item) async {
     // 🌟 CENTRALIZED ACCESS CHECK
     final auth = AuthController.instance;
     if (!auth.canAccess(item)) {
       auth.showPremiumAlert();
+      return;
+    }
+    if (Get.isRegistered<AdController>() &&
+        !await AdController.instance.ensureNodeUnlocked(item)) {
       return;
     }
 

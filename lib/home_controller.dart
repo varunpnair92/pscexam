@@ -497,11 +497,15 @@ class HomeController extends GetxController {
     return null;
   }
 
-  void navigateAttemptCategory(dynamic item) {
+  Future<void> navigateAttemptCategory(dynamic item) async {
     // 🌟 CENTRALIZED ACCESS CHECK
     final auth = AuthController.instance;
     if (!auth.canAccess(item)) {
       auth.showPremiumAlert();
+      return;
+    }
+    if (Get.isRegistered<AdController>() &&
+        !await AdController.instance.ensureNodeUnlocked(item)) {
       return;
     }
 
@@ -781,11 +785,15 @@ class HomeController extends GetxController {
     }
   }
 
-  void navigateExamCategory(dynamic item) {
+  Future<void> navigateExamCategory(dynamic item) async {
     // 🌟 CENTRALIZED ACCESS CHECK
     final auth = AuthController.instance;
     if (!auth.canAccess(item)) {
       auth.showPremiumAlert();
+      return;
+    }
+    if (Get.isRegistered<AdController>() &&
+        !await AdController.instance.ensureNodeUnlocked(item)) {
       return;
     }
 

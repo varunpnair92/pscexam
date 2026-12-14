@@ -243,6 +243,76 @@ class AdController extends GetxController {
   }
 
   /// Triggers an AdMob interstitial if enabled for the node/user and off cooldown.
+  Future<bool> ensureNodeUnlocked(dynamic item) async {
+    if (item is! Map) return true;
+    if (item['is_ad_locked'] != true) return true;
+    final auth = AuthController.instance;
+    if (auth.noAds.value) return true;
+
+    final String nodeName = (item['name'] ?? 'This Section').toString();
+    final int nodeId = int.tryParse((item['id'] ?? 0).toString()) ?? 0;
+
+    final bool? unlocked = await Get.dialog<bool>(
+      AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            const Icon(Icons.lock_outline_rounded, color: Color(0xFFD97706)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Unlock $nodeName',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Watch a short ad to unlock this section across Study, Search & Exam.',
+          style: TextStyle(fontSize: 14, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(result: false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1B8A4E),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () async {
+              if (admobEnabled.value && activeInterstitialUnitId.isNotEmpty) {
+                loadAndShowPlatformInterstitialAd(adUnitId: activeInterstitialUnitId);
+              }
+              if (nodeId > 0 && auth.userId.value > 0) {
+                try {
+                  await AppHttpClient.postJson(
+                    Uri.parse(AppConfig.nodeUnlock),
+                    body: {
+                      'userid': auth.userId.value,
+                      'node_id': nodeId,
+                    },
+                  );
+                } catch (_) {}
+              }
+              item['is_ad_locked'] = false;
+              if (Get.isRegistered<TreeService>()) {
+                TreeService.instance.fetchTree(force: true);
+              }
+              Get.back(result: true);
+            },
+            icon: const Icon(Icons.play_circle_fill_rounded, size: 18),
+            label: const Text('Watch Ad & Unlock'),
+          ),
+        ],
+      ),
+      barrierDismissible: true,
+    );
+    return unlocked == true;
+  }
+
   void maybeShowInterstitialForNode(
     dynamic item, {
     bool? explicitShow,

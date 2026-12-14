@@ -6,6 +6,7 @@ import 'auth_controller.dart';
 import 'study_controller.dart';
 import 'story_controller.dart';
 import 'home_controller.dart';
+import 'ad_controller.dart';
 import 'exam_model.dart';
 import 'syllabus_offline_store.dart';
 
@@ -73,6 +74,10 @@ class NavigationSlideController extends GetxController {
     final auth = AuthController.instance;
     if (!auth.canAccess(item)) {
       auth.showPremiumAlert();
+      return;
+    }
+    if (Get.isRegistered<AdController>() &&
+        !await AdController.instance.ensureNodeUnlocked(item)) {
       return;
     }
 
