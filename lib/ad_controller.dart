@@ -283,8 +283,18 @@ class AdController extends GetxController {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: () async {
-              if (admobEnabled.value && activeInterstitialUnitId.isNotEmpty) {
-                await loadAndShowPlatformInterstitialAd(adUnitId: activeInterstitialUnitId);
+              Get.dialog(
+                const Center(child: CircularProgressIndicator(color: Color(0xFF1B8A4E))),
+                barrierDismissible: false,
+              );
+              try {
+                if (admobEnabled.value && activeInterstitialUnitId.isNotEmpty) {
+                  await loadAndShowAdToUnlock(adUnitId: activeInterstitialUnitId);
+                }
+              } finally {
+                if (Get.isDialogOpen == true) {
+                  Get.back(); // close loading spinner
+                }
               }
               if (nodeId > 0 && auth.userId.value > 0) {
                 try {

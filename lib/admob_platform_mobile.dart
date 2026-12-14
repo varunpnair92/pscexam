@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -47,6 +48,45 @@ Future<void> loadAndShowPlatformInterstitialAd({
       ),
     );
   } catch (_) {}
+}
+
+/// Loads a Google AdMob Interstitial ad, displays it full-screen, and
+/// resolves once the user closes it (or falls back cleanly on no-fill/timeout).
+Future<bool> loadAndShowAdToUnlock({
+  required String adUnitId,
+}) async {
+  if (!_isMobileAdPlatform || adUnitId.trim().isEmpty) return true;
+  final completer = Completer<bool>();
+  try {
+    await InterstitialAd.load(
+      adUnitId: adUnitId.trim(),
+      request: const AdRequest(),
+      adLoadCallback: InterstitialAdLoadCallback(
+        onAdLoaded: (InterstitialAd ad) {
+          ad.fullScreenContentCallback = FullScreenContentCallback(
+            onAdDismissedFullScreenContent: (ad) {
+              ad.dispose();
+              if (!completer.isCompleted) completer.complete(true);
+            },
+            onAdFailedToShowFullScreenContent: (ad, _) {
+              ad.dispose();
+              if (!completer.isCompleted) completer.complete(true);
+            },
+          );
+          ad.show();
+        },
+        onAdFailedToLoad: (_) {
+          if (!completer.isCompleted) completer.complete(true);
+        },
+      ),
+    );
+    return await completer.future.timeout(
+      const Duration(seconds: 15),
+      onTimeout: () => true,
+    );
+  } catch (_) {
+    return true;
+  }
 }
 
 class _MobileBannerAdView extends StatefulWidget {

@@ -14,3 +14,7 @@ Widget buildPlatformBannerAdWidget({
 Future<void> loadAndShowPlatformInterstitialAd({
   required String adUnitId,
 }) async {}
+
+Future<bool> loadAndShowAdToUnlock({
+  required String adUnitId,
+}) async => true;
