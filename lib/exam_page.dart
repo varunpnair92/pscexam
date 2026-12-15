@@ -106,11 +106,38 @@ class _ExamPageState extends State<ExamPage> {
       return const Scaffold(body: Center(child: Text("Loading Exam...")));
     }
 
+    final bool watchAdOnExit = Get.arguments is Map &&
+        (Get.arguments['watch_ad_on_exit'] == true ||
+            Get.arguments['watch_ad_on_exit'] == 1);
+
     return PopScope(
-      canPop: !controller.isBattle.value,
+      canPop: !controller.isBattle.value && !watchAdOnExit,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        _confirmExitBattle(context);
+        if (controller.isBattle.value) {
+          _confirmExitBattle(context);
+        } else if (watchAdOnExit) {
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Exit Exam'),
+              content: const Text('Watch a short ad to exit this exam.'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Stay'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    Get.back();
+                  },
+                  child: const Text('Watch Ad & Exit'),
+                ),
+              ],
+            ),
+          );
+        }
       },
       child: Scaffold(
       backgroundColor: Colors.grey.shade50,
