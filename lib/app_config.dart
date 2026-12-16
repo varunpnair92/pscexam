@@ -61,6 +61,7 @@ static const String updateQualification = "${baseUrl}update-qualification/";
   static const String keywordMultipleCombinedSimilarWithKeyword = "${baseUrl}qbkeywordmultiplecombinedsimilar-with-keyword";
   static const String findSimilarQuestions = "${baseUrl}find-similar-questions/";
   static const String repeatedQuestions = "${baseUrl}repeated-questions/";
+  static const String confusingFacts = "${baseUrl}confusing-facts/";
 
   // ================= KNOWLEDGE CAPSULE =================
   static const String activeKnowledgeScroll = "${baseUrl}active-knowledge-scroll/";
