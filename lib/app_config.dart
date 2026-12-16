@@ -60,6 +60,7 @@ static const String updateQualification = "${baseUrl}update-qualification/";
   // ================= MULTIPLE COMBINED KEYWORD SEARCH =================
   static const String keywordMultipleCombinedSimilarWithKeyword = "${baseUrl}qbkeywordmultiplecombinedsimilar-with-keyword";
   static const String findSimilarQuestions = "${baseUrl}find-similar-questions/";
+  static const String repeatedQuestions = "${baseUrl}repeated-questions/";
 
   // ================= KNOWLEDGE CAPSULE =================
   static const String activeKnowledgeScroll = "${baseUrl}active-knowledge-scroll/";

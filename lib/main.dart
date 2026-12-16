@@ -27,6 +27,7 @@ import 'characteristic_page.dart';
 import 'news_feeder_page.dart';
 import 'splash_page.dart';
 import 'similar_questions_page.dart';
+import 'repeated_questions_page.dart';
 import 'app_theme.dart';
 import 'theme_controller.dart';
 import 'exam_splash_page.dart'; // 🔥 Import ExamSplashPage
@@ -193,6 +194,9 @@ class MyApp extends StatelessWidget {
 
         // 🔍 SIMILAR QUESTIONS
         GetPage(name: '/similarquestionpage', page: () => const SimilarQuestionsPage()),
+
+        // 🔁 MOST REPEATED QUESTIONS
+        GetPage(name: '/repeatedquestion', page: () => const RepeatedQuestionsPage()),
 
         // ⚔️ EXAM BATTLE
         GetPage(name: '/exambattle', page: () => const ExamBattlePage()),

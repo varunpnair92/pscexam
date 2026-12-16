@@ -617,6 +617,16 @@ class HomeController extends GetxController {
       return;
     }
 
+    if (nav.toLowerCase() == 'repeatedquestion' ||
+        nav.toLowerCase() == '/repeatedquestion' ||
+        nav.toLowerCase() == 'repeatedquestions') {
+      Get.toNamed('/repeatedquestion', arguments: AdController.applyNodeAdArgs({
+        'title': name,
+        'nodeId': itemNodeId,
+      }, item));
+      return;
+    }
+
     if (nav.toLowerCase() == 'similarquestionpage' ||
         nav.toLowerCase() == '/similarquestionpage' ||
         nav.toLowerCase() == 'similarquestions') {
