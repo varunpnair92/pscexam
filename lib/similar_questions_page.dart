@@ -53,7 +53,7 @@ class _SimilarQuestionsPageState extends State<SimilarQuestionsPage> {
 
     try {
       final uri = Uri.parse(AppConfig.findSimilarQuestions).replace(
-        queryParameters: {'auto': '1', 'limit': '60'},
+        queryParameters: {'auto': '1', 'marked_only': '1', 'limit': '60'},
       );
       final response = await http.get(uri).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
