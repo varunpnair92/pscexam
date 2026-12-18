@@ -44,12 +44,12 @@ class FeatureDemoController extends GetxController {
   Future<void> checkAndShowDemo({bool force = false}) async {
     if (!force && hasShownThisSession) return;
 
-    // Check SharedPreferences if shown recently
+    // Check SharedPreferences if shown before (only show on very first app open)
     final prefs = await SharedPreferences.getInstance();
-    final String todayKey = "demo_shown_${DateTime.now().toIso8601String().substring(0, 10)}";
-    final bool shownToday = prefs.getBool(todayKey) ?? false;
+    const String firstTimeKey = "demo_shown_first_time_v1";
+    final bool alreadyShown = prefs.getBool(firstTimeKey) ?? false;
 
-    if (!force && shownToday) {
+    if (!force && alreadyShown) {
       hasShownThisSession = true;
       return;
     }
@@ -60,7 +60,7 @@ class FeatureDemoController extends GetxController {
 
     if (demoItems.isNotEmpty) {
       hasShownThisSession = true;
-      await prefs.setBool(todayKey, true);
+      await prefs.setBool(firstTimeKey, true);
 
       // Delay slightly so the home page renders smoothly first
       await Future.delayed(const Duration(milliseconds: 1000));

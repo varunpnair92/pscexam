@@ -5,6 +5,7 @@ import 'api_client.dart';
 import 'app_config.dart';
 
 class KnowledgeCapsuleController extends GetxController {
+  static bool _hasShownOnAppOpen = false;
   var isVisible = false.obs;
   var currentFact = "".obs;
   var isLoading = false.obs;
@@ -12,8 +13,8 @@ class KnowledgeCapsuleController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    // 🛡️ Global Toggle Check
-    if (AppConfig.knowledgeCardActive) {
+    // 🛡️ Global Toggle Check & show only once per app open (not on tab switch / reload)
+    if (AppConfig.knowledgeCardActive && !_hasShownOnAppOpen) {
       _initCapsule();
     }
   }
@@ -24,6 +25,7 @@ class KnowledgeCapsuleController extends GetxController {
   }
 
   Future<void> fetchCapsuleFromApi() async {
+    if (_hasShownOnAppOpen) return;
     try {
       isLoading.value = true;
       final res = await AppHttpClient.get(
@@ -56,6 +58,8 @@ class KnowledgeCapsuleController extends GetxController {
   }
 
   void _showWithDelay() {
+    if (_hasShownOnAppOpen) return;
+    _hasShownOnAppOpen = true;
     // Show after a small delay to let the home screen settle
     Future.delayed(const Duration(milliseconds: 800), () {
       isVisible.value = true;
@@ -63,6 +67,7 @@ class KnowledgeCapsuleController extends GetxController {
   }
 
   void dismiss() {
+    _hasShownOnAppOpen = true;
     isVisible.value = false;
   }
 }
