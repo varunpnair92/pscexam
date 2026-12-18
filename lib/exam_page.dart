@@ -6,6 +6,7 @@ import 'package:psc_exam/paletee_bottom_sheet.dart';
 import 'package:psc_exam/test_controller.dart';
 import 'package:psc_exam/question_model.dart';
 import 'package:psc_exam/app_config.dart';
+import 'package:psc_exam/ad_controller.dart';
 
 class ExamPage extends StatefulWidget {
   ExamPage({super.key});
@@ -128,8 +129,11 @@ class _ExamPageState extends State<ExamPage> {
                   child: const Text('Stay'),
                 ),
                 ElevatedButton(
-                  onPressed: () {
+                  onPressed: () async {
                     Navigator.of(ctx).pop();
+                    if (Get.isRegistered<AdController>()) {
+                      await AdController.instance.showWatchAdForExit();
+                    }
                     Get.back();
                   },
                   child: const Text('Watch Ad & Exit'),

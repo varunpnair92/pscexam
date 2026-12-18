@@ -229,21 +229,24 @@ class NavigationSlideController extends GetxController {
   Future<void> _fetchAndNavigateSplash(int examId, dynamic item, String fallbackTitle) async {
     Get.dialog(const Center(child: CircularProgressIndicator(color: Color(0xFF1B8A4E))), barrierDismissible: false);
     try {
+      final auth = AuthController.instance;
+      Uri uri = Uri.parse('${AppConfig.testExam}$examId/');
+      if (auth.isLoggedIn.value && auth.userId.value > 0) {
+        uri = uri.replace(queryParameters: {'userid': auth.userId.value.toString()});
+      }
       final res = await AppHttpClient.get(
-        Uri.parse('${AppConfig.testExam}$examId/'),
+        uri,
         ttl: const Duration(minutes: 5),
       );
       if (res.statusCode == 200) {
         final Map<String, dynamic> data = Map<String, dynamic>.from(
           await AppHttpClient.decodeJsonAsync(res.bodyBytes) as Map,
         );
-        final exam = Exam(
-          id: examId,
-          category: data["category"]?.toString() ?? item["category"]?.toString() ?? "Exam",
-          specialization: data["specialization"]?.toString() ?? fallbackTitle,
-          locked: item["locked"] == true || item["locked"] == "true" || item["locked"] == 1,
-          totalQuestions: data["questions"]?.length ?? 50,
-          accessType: item["access_type"]?.toString() ?? "free",
+        final exam = Exam.fromDetailJson(
+          data,
+          examId: examId,
+          fallbackItem: item,
+          fallbackTitle: fallbackTitle,
         );
         Get.back();
         Get.toNamed('/examSplash', arguments: {'exam': exam});

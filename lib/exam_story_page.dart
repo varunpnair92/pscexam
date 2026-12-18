@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:psc_exam/auth_controller.dart';
+import 'package:psc_exam/ad_controller.dart';
 import 'package:psc_exam/exam_model.dart';
 import 'package:psc_exam/psc_loading_logo.dart';
 import 'package:psc_exam/exam_story_controller.dart';
@@ -155,32 +156,58 @@ class ExamStoryPage extends StatelessWidget {
             ),
           const SizedBox(height: 40),
           
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: const Color(0xFF1B8A4E),
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
-              elevation: 0,
-            ),
-            icon: const Icon(Icons.play_arrow, size: 28),
-            label: const Text("Start Exam", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            onPressed: () => controller.startExam(exam),
-          ),
-          
-          if (exam.accessType != "free" || exam.locked) ...[
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+          Obx(() {
+            final bool needsWatchAd =
+                AdController.instance.requiresWatchAdForExam(exam);
+            return Column(
               children: [
-                if (exam.accessType != "free")
-                  const Icon(Icons.workspace_premium_rounded, color: Colors.amber, size: 20),
-                if (exam.accessType != "free") const SizedBox(width: 4),
-                if (exam.locked)
-                  const Icon(Icons.lock, color: Colors.redAccent, size: 20),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: needsWatchAd ? const Color(0xFFD97706) : Colors.white,
+                    foregroundColor: needsWatchAd ? Colors.white : const Color(0xFF1B8A4E),
+                    padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                    elevation: 0,
+                  ),
+                  icon: Icon(
+                    needsWatchAd ? Icons.play_circle_fill_rounded : Icons.play_arrow,
+                    size: 28,
+                  ),
+                  label: Text(
+                    needsWatchAd ? "Watch Ad & Start" : "Start Exam",
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: () => controller.startExam(exam),
+                ),
+                if (exam.accessType != "free" || exam.locked || needsWatchAd) ...[
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (exam.accessType != "free")
+                        const Icon(Icons.workspace_premium_rounded, color: Colors.amber, size: 20),
+                      if (exam.accessType != "free") const SizedBox(width: 4),
+                      if (needsWatchAd)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFD97706),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Text(
+                            "Watch Ad to Unlock",
+                            style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      if (needsWatchAd && exam.locked) const SizedBox(width: 6),
+                      if (exam.locked)
+                        const Icon(Icons.lock, color: Colors.redAccent, size: 20),
+                    ],
+                  )
+                ],
               ],
-            )
-          ]
+            );
+          })
         ],
       ),
     );

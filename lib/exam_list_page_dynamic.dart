@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'exam_controller.dart';
 import 'test_controller.dart';
 import 'auth_controller.dart';
+import 'ad_controller.dart';
 import 'home_page.dart';
 import 'psc_loading_logo.dart';
 import 'app_theme.dart';
@@ -73,10 +74,15 @@ class DynamicExamListPage extends StatelessWidget {
                         return const Center(child: Text("No exams found", style: TextStyle(color: Colors.grey)));
                       }
 
-                      return GridView.builder(
+                      final int _ = AdController.instance.unlockedExamIds.length;
+
+                      return RefreshIndicator(
+                        color: AppTheme.primary,
+                        onRefresh: examController.refreshExams,
+                        child: GridView.builder(
                         padding: const EdgeInsets.all(16),
                         itemCount: exams.length,
-                        physics: const BouncingScrollPhysics(),
+                        physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
                         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,
                           crossAxisSpacing: 16,
@@ -117,6 +123,11 @@ class DynamicExamListPage extends StatelessWidget {
 
                                 return GestureDetector(
                                   onTap: () async {
+                                    if (!exam.locked &&
+                                        hasAccess &&
+                                        !await AdController.instance.ensureExamUnlocked(exam)) {
+                                      return;
+                                    }
                                     final prefs = await SharedPreferences.getInstance();
                                     prefs.setString('last_exam_name', exam.specialization);
                                     prefs.setString('last_exam_id', exam.id.toString());
@@ -169,6 +180,23 @@ class DynamicExamListPage extends StatelessWidget {
                                                       child: Icon(icon, color: Colors.white, size: 14),
                                                     ),
                                                     const Spacer(),
+                                                    if (AdController.instance.requiresWatchAdForExam(exam))
+                                                      Container(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                        margin: const EdgeInsets.only(right: 4),
+                                                        decoration: BoxDecoration(
+                                                          color: const Color(0xFFD97706),
+                                                          borderRadius: BorderRadius.circular(8),
+                                                        ),
+                                                        child: const Row(
+                                                          mainAxisSize: MainAxisSize.min,
+                                                          children: [
+                                                            Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 12),
+                                                            SizedBox(width: 3),
+                                                            Text("Watch Ad", style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                                                          ],
+                                                        ),
+                                                      ),
                                                     if (exam.accessType != "free")
                                                       const Icon(Icons.workspace_premium_rounded, color: Colors.amber, size: 16),
                                                   ],
@@ -232,6 +260,7 @@ class DynamicExamListPage extends StatelessWidget {
                             ),
                           );
                         },
+                      ),
                       );
                     }),
                   ),

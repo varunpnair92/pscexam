@@ -9,12 +9,14 @@ import 'api_client.dart';
 import 'app_config.dart';
 import 'ad_model.dart';
 import 'auth_controller.dart';
+import 'exam_model.dart';
 import 'tree_service.dart';
 
 class AdController extends GetxController {
   static AdController get instance => Get.find();
 
   var ads = <AdModel>[].obs;
+  final RxSet<int> unlockedExamIds = <int>{}.obs;
   var _shownThisSession = false;
 
   // Global AdMob config fetched from /api/ad-settings/
@@ -34,6 +36,7 @@ class AdController extends GetxController {
     fetchAdSettings();
     if (Get.isRegistered<AuthController>()) {
       ever(AuthController.instance.isLoggedIn, (_) {
+        unlockedExamIds.clear();
         fetchAdSettings(force: true);
       });
     }
@@ -321,6 +324,133 @@ class AdController extends GetxController {
       barrierDismissible: true,
     );
     return unlocked == true;
+  }
+
+  static String _extractPlanName(dynamic raw) {
+    if (raw is Map) {
+      return (raw['name'] ?? '').toString().trim();
+    }
+    return (raw ?? '').toString().trim();
+  }
+
+  /// Pure evaluation of whether [watchAdToUnlock] requires watching an ad
+  /// for the current user's subscription plan and ad-free status.
+  static bool isExamAdLockRequiredForUser({
+    required bool watchAdToUnlock,
+    required bool watchAdForNoPlan,
+    required List<dynamic> watchAdPlans,
+    required bool isAdLockedFromServer,
+    required String userPlanName,
+    required bool userNoAds,
+    required bool alreadyUnlocked,
+  }) {
+    if (!watchAdToUnlock || userNoAds || alreadyUnlocked) return false;
+    if (isAdLockedFromServer) return true;
+
+    final String planLower = userPlanName.trim().toLowerCase();
+    final bool hasPlan = planLower.isNotEmpty &&
+        planLower != 'no plan' &&
+        planLower != 'user not found';
+    if (!hasPlan) {
+      return watchAdForNoPlan;
+    }
+    if (watchAdPlans.isEmpty) {
+      return false;
+    }
+    return watchAdPlans.any(
+      (p) => _extractPlanName(p).toLowerCase() == planLower,
+    );
+  }
+
+  bool requiresWatchAdForExam(Exam exam) {
+    final auth = AuthController.instance;
+    return isExamAdLockRequiredForUser(
+      watchAdToUnlock: exam.watchAdToUnlock,
+      watchAdForNoPlan: exam.watchAdForNoPlan,
+      watchAdPlans: exam.watchAdPlans,
+      isAdLockedFromServer: exam.isAdLocked,
+      userPlanName: auth.subscriptionPlanName.value,
+      userNoAds: auth.noAds.value,
+      alreadyUnlocked: unlockedExamIds.contains(exam.id),
+    );
+  }
+
+  Future<void> _playWatchAdWithSpinner() async {
+    Get.dialog(
+      const Center(child: CircularProgressIndicator(color: Color(0xFF1B8A4E))),
+      barrierDismissible: false,
+    );
+    try {
+      if (!kIsWeb && admobEnabled.value && activeInterstitialUnitId.isNotEmpty) {
+        await loadAndShowAdToUnlock(adUnitId: activeInterstitialUnitId);
+      }
+    } finally {
+      if (Get.isDialogOpen == true) {
+        Get.back();
+      }
+    }
+  }
+
+  /// Ensures [exam] is unlocked via Watch Ad if required for the user.
+  /// Set [showPrompt] to false when invoked directly from a "Watch Ad" CTA.
+  Future<bool> ensureExamUnlocked(Exam exam, {bool showPrompt = true}) async {
+    if (!requiresWatchAdForExam(exam)) return true;
+
+    if (!showPrompt) {
+      await _playWatchAdWithSpinner();
+      unlockedExamIds.add(exam.id);
+      return true;
+    }
+
+    final bool? unlocked = await Get.dialog<bool>(
+      AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            const Icon(Icons.play_circle_outline_rounded, color: Color(0xFFD97706)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Unlock ${exam.specialization}',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Watch a short ad to unlock this exam.',
+          style: TextStyle(fontSize: 14, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(result: false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1B8A4E),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () async {
+              await _playWatchAdWithSpinner();
+              unlockedExamIds.add(exam.id);
+              Get.back(result: true);
+            },
+            icon: const Icon(Icons.play_circle_fill_rounded, size: 18),
+            label: const Text('Watch Ad & Unlock'),
+          ),
+        ],
+      ),
+      barrierDismissible: true,
+    );
+    return unlocked == true;
+  }
+
+  Future<void> showWatchAdForExit() async {
+    final auth = AuthController.instance;
+    if (auth.noAds.value) return;
+    await _playWatchAdWithSpinner();
   }
 
   void maybeShowInterstitialForNode(

@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:psc_exam/app_config.dart';
 import 'package:psc_exam/exam_model.dart';
 import 'package:psc_exam/auth_controller.dart';
+import 'package:psc_exam/ad_controller.dart';
 import 'package:psc_exam/test_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -36,9 +37,20 @@ class ExamStoryController extends GetxController {
     exams.clear();
 
     try {
+      final auth = AuthController.instance;
+      Uri uri = Uri.parse(AppConfig.baseUrl + endpoint);
+      if (auth.isLoggedIn.value && auth.userId.value > 0 &&
+          !uri.queryParameters.containsKey('userid')) {
+        uri = uri.replace(
+          queryParameters: {
+            ...uri.queryParameters,
+            'userid': auth.userId.value.toString(),
+          },
+        );
+      }
       final res = await AppHttpClient.get(
-        Uri.parse(AppConfig.baseUrl + endpoint),
-        ttl: const Duration(minutes: 5),
+        uri,
+        ttl: const Duration(minutes: 1),
       );
 
       if (res.statusCode == 200) {
@@ -114,15 +126,18 @@ class ExamStoryController extends GetxController {
         textConfirm: "Resume",
         onConfirm: () async {
           Get.back();
+          if (!await AdController.instance.ensureExamUnlocked(exam)) return;
           Get.toNamed('/examSplash', arguments: {'exam': exam, 'isResume': true});
         },
         onCancel: () async {
           Get.back();
+          if (!await AdController.instance.ensureExamUnlocked(exam)) return;
           await testController.clearProgress(exam.id);
           Get.toNamed('/examSplash', arguments: {'exam': exam, 'isResume': false});
         },
       );
     } else {
+      if (!await AdController.instance.ensureExamUnlocked(exam)) return;
       Get.toNamed('/examSplash', arguments: {'exam': exam, 'isResume': false});
     }
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:psc_exam/ad_controller.dart';
 import 'exam_model.dart';
 import 'test_controller.dart';
 import 'auth_controller.dart';
@@ -34,9 +35,11 @@ class ExamSplashPage extends StatelessWidget {
     const Color primaryColor = Color(0xFF1B8A4E);
 
     final auth = AuthController.instance;
+    final adController = AdController.instance;
 
     final bool isLocked = exam.locked;
     final bool hasAccess = auth.canAccess(exam);
+    final bool watchAdOnExit = exam.watchAdOnExit && !auth.noAds.value;
 
 
     return Scaffold(
@@ -160,55 +163,80 @@ class ExamSplashPage extends StatelessWidget {
                 SizedBox(
                   width: double.infinity,
                   height: 64,
-                  child: ElevatedButton(
-                    onPressed: isLocked
-                        ? () {
-                            Get.snackbar(
-                              "Exam Locked",
-                              "This exam is currently locked and not started.",
-                              snackPosition: SnackPosition.BOTTOM,
-                              backgroundColor: Colors.redAccent,
-                              colorText: Colors.white,
-                            );
-                          }
-                        : (!hasAccess
-                            ? () {
-                                auth.showPremiumAlert();
-                              }
-                            : () async {
-                                if (isResume) {
-                                  await testController.loadProgress(exam.id, title: examTitle);
-                                } else if (preloadedQuestions != null && preloadedQuestions.isNotEmpty) {
-                                  testController.setPreloadedQuestions(exam.id, examTitle, preloadedQuestions);
-                                } else {
-                                  await testController.loadQuestions(exam.id, title: examTitle);
+                  child: Obx(() {
+                    final bool needsWatchAd =
+                        !isLocked && hasAccess && adController.requiresWatchAdForExam(exam);
+                    return ElevatedButton(
+                      onPressed: isLocked
+                          ? () {
+                              Get.snackbar(
+                                "Exam Locked",
+                                "This exam is currently locked and not started.",
+                                snackPosition: SnackPosition.BOTTOM,
+                                backgroundColor: Colors.redAccent,
+                                colorText: Colors.white,
+                              );
+                            }
+                          : (!hasAccess
+                              ? () {
+                                  auth.showPremiumAlert();
                                 }
-                                Get.offAndToNamed('/exam', arguments: {'id': exam.id, 'title': examTitle});
-                              }),
-
-
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryColor,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          isLocked
-                              ? "Exam Locked"
-                              : (!hasAccess ? "Premium Required" : (isResume ? "Resume Exam" : "Start Exam Now")),
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(width: 12),
-                        Icon(isLocked || !hasAccess ? Icons.lock_outline_rounded : Icons.arrow_forward_rounded, size: 22),
-
-
-                      ],
-                    ),
-                  ),
+                              : () async {
+                                  if (needsWatchAd) {
+                                    final unlocked = await adController.ensureExamUnlocked(
+                                      exam,
+                                      showPrompt: false,
+                                    );
+                                    if (!unlocked) return;
+                                  }
+                                  if (isResume) {
+                                    await testController.loadProgress(exam.id, title: examTitle);
+                                  } else if (preloadedQuestions != null && preloadedQuestions.isNotEmpty) {
+                                    testController.setPreloadedQuestions(exam.id, examTitle, preloadedQuestions);
+                                  } else {
+                                    await testController.loadQuestions(exam.id, title: examTitle);
+                                  }
+                                  Get.offAndToNamed(
+                                    '/exam',
+                                    arguments: {
+                                      'id': exam.id,
+                                      'title': examTitle,
+                                      'watch_ad_on_exit': watchAdOnExit,
+                                    },
+                                  );
+                                }),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: needsWatchAd ? const Color(0xFFD97706) : primaryColor,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            isLocked
+                                ? "Exam Locked"
+                                : (!hasAccess
+                                    ? "Premium Required"
+                                    : (needsWatchAd
+                                        ? "Watch Ad to Start Exam"
+                                        : (isResume ? "Resume Exam" : "Start Exam Now"))),
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(width: 12),
+                          Icon(
+                            isLocked || !hasAccess
+                                ? Icons.lock_outline_rounded
+                                : (needsWatchAd
+                                    ? Icons.play_circle_fill_rounded
+                                    : Icons.arrow_forward_rounded),
+                            size: 22,
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
                 ),
                 const SizedBox(height: 16),
               ],

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:psc_exam/exam_controller.dart';
 import 'package:psc_exam/test_controller.dart';
 import 'package:psc_exam/auth_controller.dart';
+import 'package:psc_exam/ad_controller.dart';
 import 'package:psc_exam/app_theme.dart';
 import 'package:psc_exam/ui_utils.dart';
 
@@ -37,6 +38,8 @@ class ExamListPage extends StatelessWidget {
                   }
 
                   final auth = AuthController.instance;
+                  final adController = AdController.instance;
+                  final int _ = adController.unlockedExamIds.length;
 
                   return GridView.builder(
                     padding: const EdgeInsets.all(16),
@@ -51,6 +54,8 @@ class ExamListPage extends StatelessWidget {
                     itemBuilder: (_, i) {
                       final exam = examController.exams[i];
                       final bool hasAccess = auth.canAccess(exam);
+                      final bool needsWatchAd =
+                          hasAccess && !exam.locked && adController.requiresWatchAdForExam(exam);
                       final grad = AppTheme.premiumGradients[i % AppTheme.premiumGradients.length];
                       final name = exam.specialization;
                       final icon = UIUtils.getIconForName(name);
@@ -59,6 +64,18 @@ class ExamListPage extends StatelessWidget {
                         index: i,
                         child: GestureDetector(
                           onTap: () async {
+                            if (exam.locked) {
+                              Get.snackbar("Exam Locked", "This exam is currently locked.");
+                              return;
+                            }
+                            if (!hasAccess) {
+                              auth.showPremiumAlert();
+                              return;
+                            }
+                            if (!await adController.ensureExamUnlocked(exam)) {
+                              return;
+                            }
+
                             final prefs = await SharedPreferences.getInstance();
                             prefs.setString('last_exam_name', exam.specialization);
                             prefs.setString('last_exam_id', exam.id.toString());
@@ -135,6 +152,17 @@ class ExamListPage extends StatelessWidget {
                                                 Icon(Icons.workspace_premium_rounded, color: Colors.amber, size: 14),
                                                 SizedBox(width: 4),
                                                 Text("Premium", style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold)),
+                                              ],
+                                            ),
+                                          ),
+                                        if (needsWatchAd)
+                                          const Padding(
+                                            padding: EdgeInsets.only(top: 4),
+                                            child: Row(
+                                              children: [
+                                                Icon(Icons.play_circle_fill_rounded, color: Colors.amberAccent, size: 14),
+                                                SizedBox(width: 4),
+                                                Text("Watch Ad", style: TextStyle(color: Colors.amberAccent, fontSize: 10, fontWeight: FontWeight.bold)),
                                               ],
                                             ),
                                           ),
