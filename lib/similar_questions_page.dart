@@ -1,6 +1,5 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'skeleton_loader.dart';
 
@@ -56,9 +55,13 @@ class _SimilarQuestionsPageState extends State<SimilarQuestionsPage> {
       final uri = Uri.parse(AppConfig.findSimilarQuestions).replace(
         queryParameters: {'auto': '1', 'marked_only': '1', 'limit': '60'},
       );
-      final response = await http.get(uri).timeout(const Duration(seconds: 20));
+      final response = await AppHttpClient.get(
+        uri,
+        ttl: const Duration(minutes: 10),
+        timeout: const Duration(seconds: 20),
+      );
       if (response.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        final data = await AppHttpClient.decodeJsonAsync(response.bodyBytes) as Map<String, dynamic>;
         final rawGroups = (data['groups'] as List<dynamic>? ?? []);
         setState(() {
           _groups = rawGroups.cast<Map<String, dynamic>>();
@@ -99,9 +102,13 @@ class _SimilarQuestionsPageState extends State<SimilarQuestionsPage> {
           'limit': '30',
         },
       );
-      final response = await http.get(uri).timeout(const Duration(seconds: 15));
+      final response = await AppHttpClient.get(
+        uri,
+        ttl: const Duration(minutes: 10),
+        timeout: const Duration(seconds: 15),
+      );
       if (response.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        final data = await AppHttpClient.decodeJsonAsync(response.bodyBytes) as Map<String, dynamic>;
         final rawList = (data['results'] as List<dynamic>? ?? []);
         setState(() {
           _results = rawList.cast<Map<String, dynamic>>();

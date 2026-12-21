@@ -1,7 +1,6 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 import 'app_config.dart';
 import 'exam_model.dart';
 import 'question_model.dart';
@@ -46,9 +45,13 @@ class _RepeatedQuestionsPageState extends State<RepeatedQuestionsPage> {
           if (kw.isNotEmpty) 'hierarchy': kw,
         },
       );
-      final res = await http.get(uri).timeout(const Duration(seconds: 15));
+      final res = await AppHttpClient.get(
+        uri,
+        ttl: const Duration(minutes: 10),
+        timeout: const Duration(seconds: 15),
+      );
       if (res.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        final data = await AppHttpClient.decodeJsonAsync(res.bodyBytes) as Map<String, dynamic>;
         final raw = (data['results'] as List<dynamic>? ?? []);
         setState(() {
           _items = raw.cast<Map<String, dynamic>>();
