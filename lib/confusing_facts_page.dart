@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'app_config.dart';
+import 'skeleton_loader.dart';
 
 class ConfusingFactsPage extends StatefulWidget {
   const ConfusingFactsPage({super.key});
@@ -75,7 +76,7 @@ class _ConfusingFactsPageState extends State<ConfusingFactsPage> {
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const SkeletonCardList()
           : _error != null
               ? Center(child: Text(_error!, style: const TextStyle(color: Colors.red)))
               : _pairs.isEmpty

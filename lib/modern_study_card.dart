@@ -3,6 +3,7 @@ import 'auth_controller.dart';
 import 'math_formula.dart';
 import 'smart_explanation_card.dart';
 import 'study_mode_page.dart';
+import 'similar_questions_page.dart';
 import 'syllabus_offline_store.dart';
 
 class ModernStudyCard extends StatefulWidget {
@@ -63,6 +64,26 @@ class _ModernStudyCardState extends State<ModernStudyCard> {
                       height: 1.4,
                     ),
                   ),
+                ),
+                IconButton(
+                  tooltip: 'Find Similar Questions',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  icon: Icon(Icons.compare_arrows, size: 17, color: Colors.blue.shade400),
+                  onPressed: () {
+                    final qTxt = (widget.q['question'] ?? '').toString().trim();
+                    final qid = int.tryParse((widget.q['id'] ?? 0).toString());
+                    if (qTxt.isEmpty) return;
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => SimilarQuestionsPage(
+                          initialQuery: qTxt,
+                          excludeQid: (qid != null && qid > 0) ? qid : null,
+                        ),
+                      ),
+                    );
+                  },
                 ),
                 IconButton(
                   tooltip: 'Report Question Issue',

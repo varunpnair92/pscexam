@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'app_config.dart';
+import 'skeleton_loader.dart';
 
 class SimilarQuestionsPage extends StatefulWidget {
   final String? initialQuery;
@@ -210,7 +211,7 @@ class _SimilarQuestionsPageState extends State<SimilarQuestionsPage> {
             ),
           const SizedBox(height: 4),
           if (_isLoading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
+            const Expanded(child: SkeletonCardList())
           else if (_errorMessage != null)
             Expanded(
               child: Center(

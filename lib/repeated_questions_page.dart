@@ -1,7 +1,11 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'app_config.dart';
+import 'exam_model.dart';
+import 'question_model.dart';
+import 'skeleton_loader.dart';
 
 class RepeatedQuestionsPage extends StatefulWidget {
   const RepeatedQuestionsPage({super.key});
@@ -64,10 +68,48 @@ class _RepeatedQuestionsPageState extends State<RepeatedQuestionsPage> {
     }
   }
 
+  void _startQuickQuiz() {
+    final quizQuestions = _items
+        .where((it) => (it['option1'] ?? '').toString().isNotEmpty)
+        .take(20)
+        .map((it) => Question.fromJson(it))
+        .toList();
+    if (quizQuestions.isEmpty) {
+      Get.snackbar('Notice', 'No MCQ options available for quick quiz.');
+      return;
+    }
+    final exam = Exam(
+      id: 0,
+      category: 'Repeated Questions',
+      specialization: 'Top ${quizQuestions.length} Repeated',
+      locked: false,
+      totalQuestions: quizQuestions.length,
+      type: 'mock',
+      accessType: 'free',
+      instructions: 'Practice the most repeated PSC questions.',
+      description: 'Quick quiz generated from marked repeated questions.',
+      plans: const [],
+    );
+    Get.toNamed('/examSplash', arguments: {
+      'exam': exam,
+      'questions': quizQuestions,
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Most Repeated Questions')),
+      appBar: AppBar(
+        title: const Text('Most Repeated Questions'),
+        actions: [
+          if (!_isLoading && _items.isNotEmpty)
+            TextButton.icon(
+              onPressed: _startQuickQuiz,
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Quick Quiz'),
+            ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(
@@ -92,7 +134,7 @@ class _RepeatedQuestionsPageState extends State<RepeatedQuestionsPage> {
             ),
           ),
           if (_isLoading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
+            const Expanded(child: SkeletonCardList())
           else if (_error != null)
             Expanded(child: Center(child: Text(_error!, style: const TextStyle(color: Colors.red))))
           else if (_items.isEmpty)
