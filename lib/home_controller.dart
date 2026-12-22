@@ -628,6 +628,14 @@ class HomeController extends GetxController {
       return;
     }
 
+    if (nav.toLowerCase() == 'pyq' || nav.toLowerCase() == '/pyq') {
+      Get.toNamed('/pyq', arguments: AdController.applyNodeAdArgs({
+        'title': name,
+        'nodeId': itemNodeId,
+      }, item));
+      return;
+    }
+
     if (nav.toLowerCase() == 'repeatedquestion' ||
         nav.toLowerCase() == '/repeatedquestion' ||
         nav.toLowerCase() == 'repeatedquestions') {
