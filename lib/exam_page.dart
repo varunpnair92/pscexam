@@ -64,10 +64,13 @@ class _ExamPageState extends State<ExamPage> {
     // Reset PageView when category changes
     ever(controller.selectedCategory, (_) {
       Future.delayed(const Duration(milliseconds: 50), () {
-        if (pageController.hasClients) {
-          pageController.jumpToPage(0);
-          if (controller.filteredQuestionIndices.isNotEmpty) {
+        if (controller.filteredQuestionIndices.isNotEmpty) {
+          if (!controller.filteredQuestionIndices.contains(controller.current.value)) {
             controller.current.value = controller.filteredQuestionIndices.first;
+          }
+          if (pageController.hasClients) {
+            final targetPage = controller.filteredQuestionIndices.indexOf(controller.current.value);
+            pageController.jumpToPage(targetPage >= 0 ? targetPage : 0);
           }
         }
       });
@@ -360,8 +363,7 @@ class _ExamPageState extends State<ExamPage> {
                     );
                   }),
                   Obx(() {
-                    int filteredIndex = controller.filteredQuestionIndices.indexOf(controller.current.value);
-                    bool isLast = (filteredIndex != -1 && filteredIndex == controller.filteredQuestionIndices.length - 1);
+                    bool isLast = !controller.hasNextInExam;
                     return ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: isLast ? Colors.green.shade600 : Colors.blue.shade600,
@@ -372,9 +374,7 @@ class _ExamPageState extends State<ExamPage> {
                       ),
                       onPressed: () {
                         if (!isLast) {
-                          int idx = controller.filteredQuestionIndices.indexOf(controller.current.value); int nextRealIndex = controller.filteredQuestionIndices[idx + 1];
-                          controller.current.value = nextRealIndex;
-                          controller.saveProgress();
+                          controller.next();
                         } else {
                            Get.bottomSheet(
                               PaletteBottomSheet(),
@@ -544,7 +544,10 @@ class _ExamPageState extends State<ExamPage> {
 
   Widget _buildCategoryTab(String cat) {
     return Obx(() {
-      bool isSelected = controller.selectedCategory.value == cat;
+      final bool isSelected = controller.selectedCategory.value == cat ||
+          (controller.selectedCategory.value == "All" &&
+              cat != "All" &&
+              controller.currentQuestionCategory == cat);
       return GestureDetector(
         onTap: () {
           controller.selectedCategory.value = cat;

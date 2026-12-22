@@ -35,6 +35,29 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
   var selectedCategory = "All".obs; // 🔥 NEW
   var examTitle = "Exam".obs; // 🔥 NEW
 
+  String get currentQuestionCategory {
+    if (questions.isEmpty || current.value < 0 || current.value >= questions.length) {
+      return '';
+    }
+    final q = questions[current.value];
+    for (final entry in categoryMapping.entries) {
+      if (entry.value.contains(q.id)) return entry.key;
+    }
+    return q.category;
+  }
+
+  bool get hasNextInExam {
+    if (selectedCategory.value == "All") {
+      return current.value < questions.length - 1;
+    }
+    final list = filteredQuestionIndices;
+    final pos = list.indexOf(current.value);
+    if (pos != -1 && pos < list.length - 1) return true;
+    final cats = categoryMapping.keys.toList();
+    final catPos = cats.indexOf(selectedCategory.value);
+    return catPos != -1 && catPos < cats.length - 1;
+  }
+
   List<int> get filteredQuestionIndices {
     if (selectedCategory.value == "All") {
       return List.generate(questions.length, (index) => index);
@@ -257,11 +280,9 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
     saveProgress();
 
     // 🕒 WAIT 400 ms so user sees selection
-    await Future.delayed(Duration(milliseconds: 400));
+    await Future.delayed(const Duration(milliseconds: 400));
 
-    if (current.value < questions.length - 1) {
-      current.value++;
-    }
+    next();
   }
 
   // ================= MARK REVIEW =================
@@ -274,9 +295,24 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
   // ================= NAVIGATION =================
 
   void next() {
-    if (current.value < questions.length - 1) {
-      current.value++;
+    if (selectedCategory.value == "All") {
+      if (current.value < questions.length - 1) {
+        current.value++;
+        saveProgress();
+      }
+      return;
+    }
+    final list = filteredQuestionIndices;
+    final pos = list.indexOf(current.value);
+    if (pos != -1 && pos < list.length - 1) {
+      current.value = list[pos + 1];
       saveProgress();
+    } else {
+      final cats = categoryMapping.keys.toList();
+      final catPos = cats.indexOf(selectedCategory.value);
+      if (catPos != -1 && catPos < cats.length - 1) {
+        selectedCategory.value = cats[catPos + 1];
+      }
     }
   }
 
