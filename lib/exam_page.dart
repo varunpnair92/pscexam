@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:get/get.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:psc_exam/math_formula.dart';
@@ -21,22 +22,51 @@ class _ExamPageState extends State<ExamPage> {
 
   /// 🔹 SCROLL CONTROLLER FOR QUESTION NAVIGATOR
   final ScrollController circleController = ScrollController();
-  
+
+  /// 🔹 SCROLL CONTROLLER & KEYS FOR TOP CATEGORY BAR
+  final ScrollController _categoryScrollController = ScrollController();
+  final Map<String, GlobalKey> _categoryKeys = {};
+  String _lastAutoScrolledCategory = '';
+
   /// 🔹 PAGE CONTROLLER FOR SWIPE
   late PageController pageController;
   late Worker _worker;
+  late Worker _catSelectWorker;
+  late Worker _questionsWorker;
+
+  GlobalKey _keyForCategory(String cat) {
+    return _categoryKeys.putIfAbsent(cat, () => GlobalKey());
+  }
+
+  void _scrollCategoryIntoViewIfChanged() {
+    final activeCat = controller.currentQuestionCategory;
+    if (activeCat.isEmpty || activeCat == _lastAutoScrolledCategory) return;
+    _lastAutoScrolledCategory = activeCat;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final keyCtx = _categoryKeys[activeCat]?.currentContext;
+      if (keyCtx != null) {
+        Scrollable.ensureVisible(
+          keyCtx,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     pageController = PageController(initialPage: controller.current.value);
-    
-    // Auto-scroll PageView when controller.current changes from outside (e.g., clicking top navigation, auto-advance)
+
+    // Auto-scroll PageView, circle navigator, and top category highlight when current question changes
     _worker = ever(controller.current, (index) {
       if (pageController.hasClients) {
         int listIndex = controller.filteredQuestionIndices.indexOf(index);
         if (listIndex != -1 && pageController.page?.round() != listIndex) {
-           pageController.animateToPage(
+          pageController.animateToPage(
             listIndex,
             duration: const Duration(milliseconds: 300),
             curve: Curves.easeOutCubic,
@@ -51,7 +81,7 @@ class _ExamPageState extends State<ExamPage> {
           double screenWidth = Get.width;
           double itemWidth = 46.0;
           double targetScroll = (listIndex * itemWidth) - (screenWidth / 2) + (itemWidth / 2);
-          
+
           circleController.animateTo(
             targetScroll.clamp(0.0, circleController.position.maxScrollExtent),
             duration: const Duration(milliseconds: 300),
@@ -59,11 +89,19 @@ class _ExamPageState extends State<ExamPage> {
           );
         }
       }
+
+      _scrollCategoryIntoViewIfChanged();
     });
 
-    // Reset PageView when category changes
-    ever(controller.selectedCategory, (_) {
+    _questionsWorker = ever(controller.questions, (_) {
+      _lastAutoScrolledCategory = '';
+      _scrollCategoryIntoViewIfChanged();
+    });
+
+    // Reset PageView if selectedCategory changes externally
+    _catSelectWorker = ever(controller.selectedCategory, (_) {
       Future.delayed(const Duration(milliseconds: 50), () {
+        if (!mounted) return;
         if (controller.filteredQuestionIndices.isNotEmpty) {
           if (!controller.filteredQuestionIndices.contains(controller.current.value)) {
             controller.current.value = controller.filteredQuestionIndices.first;
@@ -73,15 +111,23 @@ class _ExamPageState extends State<ExamPage> {
             pageController.jumpToPage(targetPage >= 0 ? targetPage : 0);
           }
         }
+        _scrollCategoryIntoViewIfChanged();
       });
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scrollCategoryIntoViewIfChanged();
     });
   }
 
   @override
   void dispose() {
     _worker.dispose();
+    _catSelectWorker.dispose();
+    _questionsWorker.dispose();
     pageController.dispose();
     circleController.dispose();
+    _categoryScrollController.dispose();
     super.dispose();
   }
 
@@ -221,17 +267,30 @@ class _ExamPageState extends State<ExamPage> {
               ),
               child: Column(
                 children: [
-                   /// 📂 CATEGORY TABS
+                   /// 📂 CATEGORY TABS (Manually scrollable + auto-highlights & scrolls on category change)
                    if (controller.categoryMapping.isNotEmpty)
                     Container(
                       height: 48,
                       padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          _buildCategoryTab("All"),
-                          ...controller.categoryMapping.keys.map((cat) => _buildCategoryTab(cat)),
-                        ],
+                      child: ScrollConfiguration(
+                        behavior: ScrollConfiguration.of(context).copyWith(
+                          dragDevices: {
+                            PointerDeviceKind.touch,
+                            PointerDeviceKind.mouse,
+                            PointerDeviceKind.trackpad,
+                          },
+                        ),
+                        child: ListView(
+                          controller: _categoryScrollController,
+                          physics: const BouncingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
+                          ),
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            _buildCategoryTab("All"),
+                            ...controller.categoryMapping.keys.map((cat) => _buildCategoryTab(cat)),
+                          ],
+                        ),
                       ),
                     ),
                   
@@ -544,28 +603,32 @@ class _ExamPageState extends State<ExamPage> {
 
   Widget _buildCategoryTab(String cat) {
     return Obx(() {
-      final bool isSelected = controller.selectedCategory.value == cat ||
-          (controller.selectedCategory.value == "All" &&
-              cat != "All" &&
-              controller.currentQuestionCategory == cat);
+      final bool isAllTab = cat == "All";
+      final bool isSelected = !isAllTab && controller.currentQuestionCategory == cat;
+      final String label = isAllTab ? "All (${controller.questions.length})" : cat;
       return GestureDetector(
+        key: isAllTab ? null : _keyForCategory(cat),
         onTap: () {
-          controller.selectedCategory.value = cat;
+          controller.jumpToCategory(cat);
         },
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
           margin: const EdgeInsets.symmetric(horizontal: 4),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? Colors.blue.shade600 : Colors.grey.shade200,
+            color: isSelected
+                ? Colors.blue.shade600
+                : (isAllTab ? Colors.blueGrey.shade50 : Colors.grey.shade200),
             borderRadius: BorderRadius.circular(20),
+            border: isAllTab ? Border.all(color: Colors.blueGrey.shade200) : null,
             boxShadow: isSelected ? [BoxShadow(color: Colors.blue.withOpacity(0.3), blurRadius: 4)] : [],
           ),
           child: Center(
             child: Text(
-              cat,
+              label,
               style: TextStyle(
                 color: isSelected ? Colors.white : Colors.black87,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                 fontSize: 13,
               ),
             ),

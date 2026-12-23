@@ -43,7 +43,73 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
     for (final entry in categoryMapping.entries) {
       if (entry.value.contains(q.id)) return entry.key;
     }
-    return q.category;
+    final cat = q.category.trim();
+    return cat.isNotEmpty ? cat : 'General';
+  }
+
+  /// Group questions into contiguous category blocks so categories are never interleaved.
+  void _applyGroupedQuestions(
+    List<Question> rawQuestions, {
+    Map<String, List<int>>? rawCatMap,
+  }) {
+    final Map<int, String> idToCat = {};
+    final List<String> preferredOrder = [];
+
+    if (rawCatMap != null && rawCatMap.isNotEmpty) {
+      rawCatMap.forEach((rawKey, ids) {
+        final key = rawKey.trim().isNotEmpty ? rawKey.trim() : 'General';
+        if (!preferredOrder.contains(key)) {
+          preferredOrder.add(key);
+        }
+        for (final id in ids) {
+          idToCat.putIfAbsent(id, () => key);
+        }
+      });
+    }
+
+    final Map<String, List<Question>> buckets = {};
+    for (final q in rawQuestions) {
+      final rawCat = idToCat[q.id] ?? q.category;
+      final cat = rawCat.trim().isNotEmpty ? rawCat.trim() : 'General';
+      if (!preferredOrder.contains(cat)) {
+        preferredOrder.add(cat);
+      }
+      buckets.putIfAbsent(cat, () => []).add(q);
+    }
+
+    final List<Question> groupedQuestions = [];
+    final Map<String, List<int>> groupedCatMap = {};
+    for (final cat in preferredOrder) {
+      final bucket = buckets[cat];
+      if (bucket == null || bucket.isEmpty) continue;
+      groupedQuestions.addAll(bucket);
+      groupedCatMap[cat] = bucket.map((q) => q.id).toList();
+    }
+
+    questions.value = groupedQuestions;
+    categoryMapping.value = groupedCatMap;
+  }
+
+  void jumpToCategory(String cat) {
+    selectedCategory.value = "All";
+    if (questions.isEmpty) return;
+    if (cat == "All") {
+      jumpTo(0);
+      return;
+    }
+    final ids = categoryMapping[cat];
+    int targetIdx = -1;
+    if (ids != null && ids.isNotEmpty) {
+      targetIdx = questions.indexWhere((q) => ids.contains(q.id));
+    }
+    if (targetIdx == -1) {
+      targetIdx = questions.indexWhere(
+        (q) => (q.category.trim().isNotEmpty ? q.category.trim() : 'General') == cat,
+      );
+    }
+    if (targetIdx != -1) {
+      jumpTo(targetIdx);
+    }
   }
 
   bool get hasNextInExam {
@@ -117,17 +183,21 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
           await AppHttpClient.decodeJsonAsync(res.bodyBytes) as Map,
         );
 
+        List<Question> loadedQuestions = [];
         if (data['questions'] != null && data['questions'] is List) {
-          questions.value = List<Question>.from(
+          loadedQuestions = List<Question>.from(
             (data['questions'] as List).map((e) => Question.fromJson(e)),
           );
         }
 
+        Map<String, List<int>>? loadedCatMap;
         if (data['category_mapping'] != null && data['category_mapping'] is Map) {
-          categoryMapping.value = (data['category_mapping'] as Map).map(
+          loadedCatMap = (data['category_mapping'] as Map).map(
             (key, value) => MapEntry(key.toString(), List<int>.from(value)),
           );
         }
+
+        _applyGroupedQuestions(loadedQuestions, rawCatMap: loadedCatMap);
 
         // Save total count
         final prefs = await SharedPreferences.getInstance();
@@ -158,23 +228,13 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
     resetController();
     examId = id;
     examTitle.value = title;
-    questions.value = qList;
-
-    if (catMap != null && catMap.isNotEmpty) {
-      categoryMapping.value = catMap;
-    } else {
-      Map<String, List<int>> mapping = {};
-      for (var q in qList) {
-        mapping.putIfAbsent(q.category, () => []).add(q.id);
-      }
-      categoryMapping.value = mapping;
-    }
+    _applyGroupedQuestions(qList, rawCatMap: catMap);
 
     selectedCategory.value = "All";
 
     // Save total count in preferences
     SharedPreferences.getInstance().then((prefs) {
-      prefs.setInt("exam_${id}_total", qList.length);
+      prefs.setInt("exam_${id}_total", questions.length);
     });
 
     remainingSeconds.value = 0;
@@ -198,17 +258,21 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
           await AppHttpClient.decodeJsonAsync(res.bodyBytes) as Map,
         );
 
+        List<Question> loadedQuestions = [];
         if (data['questions'] != null && data['questions'] is List) {
-          questions.value = List<Question>.from(
+          loadedQuestions = List<Question>.from(
             (data['questions'] as List).map((e) => Question.fromJson(e)),
           );
         }
 
+        Map<String, List<int>>? loadedCatMap;
         if (data['category_mapping'] != null && data['category_mapping'] is Map) {
-          categoryMapping.value = (data['category_mapping'] as Map).map(
+          loadedCatMap = (data['category_mapping'] as Map).map(
             (key, value) => MapEntry(key.toString(), List<int>.from(value)),
           );
         }
+
+        _applyGroupedQuestions(loadedQuestions, rawCatMap: loadedCatMap);
 
         // Update total count
         final prefs = await SharedPreferences.getInstance();
@@ -684,7 +748,7 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
     status.clear();
     current.value = 0;
 
-    questions.value = qlist.map<Question>((q) {
+    final localQuestions = qlist.map<Question>((q) {
       List<String> opts = [];
 
       /// CASE 1: API option1 option2 option3 option4
@@ -726,6 +790,7 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
 
       return Question(
         id: q["id"] ?? qlist.indexOf(q),
+        category: (q["category"] ?? "General").toString(),
         question: q["question"],
         questionImage: q["question_image"]?.toString(),
         options: opts,
@@ -739,6 +804,8 @@ var isBattle = false.obs; // 🔥 Exam Battle mode (no resume, only submit & exi
         description: q["description"] ?? "",
       );
     }).toList();
+
+    _applyGroupedQuestions(localQuestions);
 
     remainingSeconds.value = questions.length * 45;
 
