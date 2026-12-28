@@ -636,6 +636,22 @@ class HomeController extends GetxController {
       return;
     }
 
+    String decodedUrl = url;
+    try {
+      decodedUrl = Uri.decodeFull(url);
+    } catch (_) {}
+    if (navLower == 'currentaffairs' ||
+        navLower == '/currentaffairs' ||
+        navLower == 'currentaffair' ||
+        navLower == '/currentaffair' ||
+        decodedUrl.toLowerCase().contains('keywords-by-category/കറന്റ്')) {
+      Get.toNamed('/currentAffairs', arguments: AdController.applyNodeAdArgs({
+        'title': name.isNotEmpty ? name : 'ആനുകാലികം',
+        'nodeId': itemNodeId,
+      }, item));
+      return;
+    }
+
     if (nav.toLowerCase() == 'repeatedquestion' ||
         nav.toLowerCase() == '/repeatedquestion' ||
         nav.toLowerCase() == 'repeatedquestions') {

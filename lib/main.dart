@@ -30,6 +30,7 @@ import 'similar_questions_page.dart';
 import 'repeated_questions_page.dart';
 import 'confusing_facts_page.dart';
 import 'pyq_page.dart';
+import 'current_affairs_page.dart';
 import 'app_theme.dart';
 import 'theme_controller.dart';
 import 'exam_splash_page.dart'; // 🔥 Import ExamSplashPage
@@ -205,6 +206,10 @@ class MyApp extends StatelessWidget {
         GetPage(name: '/confusingfacts', page: () => const ConfusingFactsPage()),
         // ⚡ PYQ QUESTION PAPERS
         GetPage(name: '/pyq', page: () => const PyqPage()),
+        // 📰 CURRENT AFFAIRS (Month / Week / Day / News & Quiz)
+        GetPage(name: '/currentAffairs', page: () => const CurrentAffairsPage()),
+        GetPage(name: '/currentaffairs', page: () => const CurrentAffairsPage()),
+        GetPage(name: '/currentAffair', page: () => const CurrentAffairsPage()),
 
         // ⚔️ EXAM BATTLE
         GetPage(name: '/exambattle', page: () => const ExamBattlePage()),

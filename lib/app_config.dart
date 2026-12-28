@@ -63,6 +63,7 @@ static const String updateQualification = "${baseUrl}update-qualification/";
   static const String repeatedQuestions = "${baseUrl}repeated-questions/";
   static const String confusingFacts = "${baseUrl}confusing-facts/";
   static const String pyqQuestions = "${baseUrl}pyq-questions/";
+  static const String currentAffairs = "${baseUrl}current-affairs/";
 
   // ================= KNOWLEDGE CAPSULE =================
   static const String activeKnowledgeScroll = "${baseUrl}active-knowledge-scroll/";

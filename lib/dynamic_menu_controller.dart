@@ -138,6 +138,25 @@ class DynamicMenuController extends GetxController {
     
    // print("navStr: '$navStr', urlStr: '$urlStr', title: '$title'");
 
+    String decodedUrlStr = urlStr;
+    try {
+      decodedUrlStr = Uri.decodeFull(urlStr);
+    } catch (_) {}
+    final String navLowerEarly = navStr.toLowerCase();
+    if (navLowerEarly == 'currentaffairs' ||
+        navLowerEarly == '/currentaffairs' ||
+        navLowerEarly == 'currentaffair' ||
+        navLowerEarly == '/currentaffair' ||
+        decodedUrlStr.toLowerCase().contains('keywords-by-category/കറന്റ്')) {
+      Get.toNamed('/currentAffairs', arguments: AdController.applyNodeAdArgs(
+        {'title': title.isNotEmpty ? title : 'ആനുകാലികം', 'nodeId': itemNodeId},
+        item,
+        parentShouldShow: shouldShowAd.value,
+        parentFormat: adFormat.value,
+      ));
+      return;
+    }
+
     // FORCE intercept if the url belongs to keyword summary (overrides bad 'navigation' config)
     if (urlStr.toLowerCase().contains('keyword-search-summary') || urlStr.toLowerCase().contains('keywordsummary')) {
       String kw = item["keyword"]?.toString() ?? title;
