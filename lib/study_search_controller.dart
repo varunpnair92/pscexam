@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:get/get.dart';
 import 'api_client.dart';
 import 'app_config.dart';
+import 'exam_keyword_filter.dart';
 import 'home_controller.dart';
 import 'test_controller.dart';
 
@@ -15,6 +16,7 @@ class StudySearchController extends GetxController {
   var summary = "".obs;
   var summaryLines = <String>[].obs;
   var pointByPointList = <dynamic>[].obs;
+  var associatedKeywords = <Map<String, dynamic>>[].obs;
   var point = "".obs;
   var isNoteLoading = false.obs;
   var descriptionPages = <String>[].obs;
@@ -111,7 +113,8 @@ class StudySearchController extends GetxController {
     );
 
     if (res.statusCode == 200) {
-      questions.value = jsonDecode(utf8.decode(res.bodyBytes));
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      questions.value = decoded is List ? sanitizeSearchQuestions(decoded) : [];
     } else {
       questions.clear();
     }
@@ -127,6 +130,7 @@ class StudySearchController extends GetxController {
     summary.value = "";
     summaryLines.clear();
     pointByPointList.clear();
+    associatedKeywords.clear();
     point.value = "";
     descriptionPages.clear();
 
@@ -168,6 +172,9 @@ class StudySearchController extends GetxController {
             if (sumData['point_by_point'] is List) {
               pointByPointList.assignAll(sumData['point_by_point'] as List);
             }
+            associatedKeywords.assignAll(
+              extractAssociatedKeywords(sumData['children']),
+            );
           }
         }
       } catch (_) {}

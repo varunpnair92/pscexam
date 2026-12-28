@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 import 'api_client.dart';
 import 'app_config.dart';
+import 'exam_keyword_filter.dart';
 import 'syllabus_offline_store.dart';
 
 class KeywordSearchController extends GetxController {
@@ -13,6 +14,12 @@ class KeywordSearchController extends GetxController {
   var searchHistory = <String>[].obs;
   var keywordsList = <String>[].obs;
   var selectedKeyword = "".obs; // empty string = combined mode (all keywords)
+
+  // ─── Associated Keywords & Topic Summary (Shown in Default Search Results) ───
+  var associatedKeywords = <Map<String, dynamic>>[].obs;
+  var isAssociatedLoading = false.obs;
+  var searchNoteDescription = "".obs;
+  var searchNoteSummary = "".obs;
 
   // ─── Show Point & Study Mode State ───
   var showPoint = false.obs;
@@ -66,6 +73,7 @@ class KeywordSearchController extends GetxController {
     
     selectedKeyword.value = "";
     fetchQuestions();
+    fetchAssociatedKeywords();
     if (showPoint.value) {
       fetchPoints();
     }
@@ -85,6 +93,7 @@ class KeywordSearchController extends GetxController {
       selectedKeyword.value = trimmed;
     }
     fetchQuestions();
+    fetchAssociatedKeywords();
     if (showPoint.value) {
       fetchPoints();
     }
@@ -102,6 +111,7 @@ class KeywordSearchController extends GetxController {
     }
 
     fetchQuestions();
+    fetchAssociatedKeywords();
     if (showPoint.value) {
       fetchPoints();
     }
@@ -125,6 +135,71 @@ class KeywordSearchController extends GetxController {
     if (enabled) {
       showPoint.value = false;
       fetchStudyModeData();
+    }
+  }
+
+  Future<void> fetchAssociatedKeywords() async {
+    final List<String> targets = selectedKeyword.value.isNotEmpty
+        ? [selectedKeyword.value]
+        : (keywordsList.isNotEmpty ? [keywordsList.last] : <String>[]);
+
+    if (targets.isEmpty) {
+      associatedKeywords.clear();
+      searchNoteDescription.value = "";
+      searchNoteSummary.value = "";
+      return;
+    }
+
+    isAssociatedLoading.value = true;
+    try {
+      final List<Map<String, dynamic>> mergedChildren = [];
+      final Set<String> seenChildKeys = {};
+      String firstDesc = "";
+      String firstSummary = "";
+
+      for (final rawTarget in targets) {
+        final cleanKw = rawTarget.trim();
+        if (cleanKw.isEmpty) continue;
+
+        dynamic decoded;
+        try {
+          final urlSum = "${AppConfig.keywordSearchSummary}?keyword=${Uri.encodeComponent(cleanKw)}";
+          final resSum = await AppHttpClient.get(
+            Uri.parse(urlSum),
+            ttl: const Duration(minutes: 15),
+            timeout: const Duration(seconds: 8),
+          );
+          if (resSum.statusCode == 200) {
+            decoded = await AppHttpClient.decodeJsonAsync(resSum.bodyBytes);
+          }
+        } catch (_) {}
+
+        decoded ??= await SectionOfflineStore.findSearchSummary(cleanKw);
+
+        if (decoded is Map) {
+          final d = (decoded['description'] ?? '').toString().trim();
+          final s = (decoded['summary'] ?? '').toString().trim();
+          if (firstDesc.isEmpty && d.isNotEmpty && d.toLowerCase() != 'null') {
+            firstDesc = d;
+          }
+          if (firstSummary.isEmpty && s.isNotEmpty && s.toLowerCase() != 'null') {
+            firstSummary = s;
+          }
+          final extracted = extractAssociatedKeywords(decoded['children']);
+          for (final item in extracted) {
+            final k = (item['keyword'] ?? '').toString().toLowerCase();
+            if (k.isNotEmpty && seenChildKeys.add(k)) {
+              mergedChildren.add(item);
+            }
+          }
+        }
+      }
+
+      associatedKeywords.assignAll(mergedChildren);
+      searchNoteDescription.value = firstDesc;
+      searchNoteSummary.value = firstSummary;
+    } finally {
+      isAssociatedLoading.value = false;
     }
   }
 
@@ -260,7 +335,7 @@ class KeywordSearchController extends GetxController {
                 for (var item in decoded['point_by_point']) {
                   final k = (item['keyword'] ?? "").toString().trim();
                   final p = (item['point'] ?? "").toString().trim();
-                  if (k.isNotEmpty && p.isNotEmpty) {
+                  if (k.isNotEmpty && p.isNotEmpty && !isExamMappedKeyword(k)) {
                     chunk.add({'keyword': k, 'point': p});
                   }
                 }
@@ -283,7 +358,7 @@ class KeywordSearchController extends GetxController {
                 for (var item in decoded['items']) {
                   final k = (item['keyword'] ?? "").toString().trim();
                   final p = (item['point'] ?? item['category'] ?? "").toString().trim();
-                  if (k.isNotEmpty && p.isNotEmpty) {
+                  if (k.isNotEmpty && p.isNotEmpty && !isExamMappedKeyword(k)) {
                     chunk.add({'keyword': k, 'point': p});
                   }
                 }
@@ -331,11 +406,12 @@ class KeywordSearchController extends GetxController {
       );
 
       if (res.statusCode == 200) {
-        questions.value = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
+        final decoded = await AppHttpClient.decodeJsonAsync(res.bodyBytes);
+        questions.value = decoded is List ? sanitizeSearchQuestions(decoded) : [];
       } else {
         final offQs = await SectionOfflineStore.findSearchQuestions(targetKeywords);
         if (offQs != null && offQs.isNotEmpty) {
-          questions.value = offQs;
+          questions.value = sanitizeSearchQuestions(offQs);
         } else {
           questions.clear();
           Get.snackbar("Error", "Failed to load results (${res.statusCode})");
@@ -344,7 +420,7 @@ class KeywordSearchController extends GetxController {
     } catch (e) {
       final offQs = await SectionOfflineStore.findSearchQuestions(targetKeywords);
       if (offQs != null && offQs.isNotEmpty) {
-        questions.value = offQs;
+        questions.value = sanitizeSearchQuestions(offQs);
       } else {
         questions.clear();
         Get.snackbar("Error", "Check your internet connection");
@@ -363,6 +439,13 @@ class KeywordSearchController extends GetxController {
     }
     selectedKeyword.value = trimmed;
     fetchQuestions();
+    fetchAssociatedKeywords();
+    if (showPoint.value) {
+      fetchPoints();
+    }
+    if (showStudyMode.value) {
+      fetchStudyModeData();
+    }
   }
 
   void handleBack() {

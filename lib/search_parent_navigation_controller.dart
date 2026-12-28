@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'api_client.dart';
 import 'app_config.dart';
+import 'exam_keyword_filter.dart';
 import 'parent_navigation_model.dart';
 import 'study_controller.dart';
 
@@ -115,9 +116,15 @@ class SearchParentNavigationController extends GetxController {
         List<ParentNavigationNode> newNodes = [];
         if (childrenList.isNotEmpty) {
           if (childrenList[0] is String) {
-            newNodes = childrenList.map((e) => ParentNavigationNode.fromString(e.toString())).toList();
+            newNodes = childrenList
+                .map((e) => ParentNavigationNode.fromString(e.toString()))
+                .where((n) => !isExamMappedKeyword(n.name))
+                .toList();
           } else {
-            newNodes = childrenList.map((e) => ParentNavigationNode.fromJson(e)).toList();
+            newNodes = childrenList
+                .map((e) => ParentNavigationNode.fromJson(e))
+                .where((n) => !isExamMappedKeyword(n.name))
+                .toList();
           }
         }
         nodes.assignAll(newNodes);

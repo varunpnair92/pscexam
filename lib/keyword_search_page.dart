@@ -188,11 +188,15 @@ class KeywordSearchPage extends StatelessWidget {
                 return _buildPointsView();
               }
 
-              if (ctrl.isLoading.value) {
+              if (ctrl.isLoading.value && ctrl.questions.isEmpty && ctrl.associatedKeywords.isEmpty) {
                 return const Center(child: CircularProgressIndicator(color: _green1));
               }
 
-              if (ctrl.questions.isEmpty) {
+              final bool hasAssoc = ctrl.associatedKeywords.isNotEmpty;
+              final bool hasSummaryNote = ctrl.searchNoteSummary.value.isNotEmpty ||
+                  ctrl.searchNoteDescription.value.isNotEmpty;
+
+              if (ctrl.questions.isEmpty && !hasAssoc && !hasSummaryNote && !ctrl.isAssociatedLoading.value) {
                 return Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -209,15 +213,42 @@ class KeywordSearchPage extends StatelessWidget {
                   ? ctrl.selectedKeyword.value
                   : (ctrl.keywordsList.isNotEmpty ? ctrl.keywordsList.last : "");
 
+              final int headerCount = (hasAssoc ? 1 : 0) +
+                  ((ctrl.questions.isEmpty && hasSummaryNote) ? 1 : 0) +
+                  (ctrl.isLoading.value && ctrl.questions.isEmpty ? 1 : 0);
+
               return ListView.builder(
                 padding: const EdgeInsets.all(16),
-                itemCount: ctrl.questions.length,
+                itemCount: headerCount + ctrl.questions.length,
                 physics: const BouncingScrollPhysics(),
                 itemBuilder: (_, i) {
-                  final q = ctrl.questions[i];
+                  int offset = 0;
+                  if (hasAssoc) {
+                    if (i == offset) {
+                      return _buildAssociatedKeywordsCard(searchedKw);
+                    }
+                    offset++;
+                  }
+                  if (ctrl.questions.isEmpty && hasSummaryNote) {
+                    if (i == offset) {
+                      return _buildSearchNotePreviewCard(searchedKw);
+                    }
+                    offset++;
+                  }
+                  if (ctrl.isLoading.value && ctrl.questions.isEmpty) {
+                    if (i == offset) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 20),
+                        child: Center(child: CircularProgressIndicator(color: _green1)),
+                      );
+                    }
+                    offset++;
+                  }
+                  final qIdx = i - offset;
+                  final q = ctrl.questions[qIdx];
                   return SearchResultCard(
                     q: q,
-                    index: i,
+                    index: qIdx,
                     searchedKeyword: searchedKw,
                   );
                 },
@@ -410,6 +441,199 @@ class KeywordSearchPage extends StatelessWidget {
         ),
       );
     });
+  }
+
+  Widget _buildAssociatedKeywordsCard(String parentKeyword) {
+    final items = ctrl.associatedKeywords;
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _green1.withValues(alpha: 0.16), width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: _green1.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: _green1.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.account_tree_rounded, color: _green1, size: 17),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  parentKeyword.isNotEmpty
+                      ? "Associated Topics — $parentKeyword"
+                      : "Associated Topics",
+                  style: const TextStyle(
+                    color: _textDark,
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: _green1.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  "${items.length}",
+                  style: const TextStyle(
+                    color: _green1,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...items.map((item) {
+            final String kw = (item['keyword'] ?? '').toString().trim();
+            final String pt = (item['point'] ?? '').toString().trim();
+            final String desc = (item['description'] ?? '').toString().trim();
+            final String sum = (item['summary'] ?? '').toString().trim();
+            final String cat = (item['category'] ?? '').toString().trim();
+            final int? kid = item['id'] is int ? item['id'] as int : int.tryParse(item['id']?.toString() ?? '');
+            final String previewSource = pt.isNotEmpty ? pt : (sum.isNotEmpty ? sum : desc);
+            final String previewLine = previewSource
+                .split('\n')
+                .map((s) => s.trim())
+                .firstWhere((s) => s.isNotEmpty && !s.startsWith('#'), orElse: () => '');
+
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () {
+                  StudyModeHelper.open(
+                    keyword: kw,
+                    kid: kid,
+                    description: desc.isNotEmpty ? desc : null,
+                    summary: sum.isNotEmpty ? sum : null,
+                    point: pt.isNotEmpty ? pt : null,
+                    category: cat.isNotEmpty ? cat : (parentKeyword.isNotEmpty ? parentKeyword : null),
+                    strictPreloaded: desc.isNotEmpty || sum.isNotEmpty || pt.isNotEmpty,
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF6FBF8),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _green1.withValues(alpha: 0.14)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.menu_book_rounded, size: 17, color: _green1),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              kw,
+                              style: const TextStyle(
+                                color: _textDark,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (previewLine.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                previewLine,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: _textMid,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: "Search \"$kw\"",
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        icon: const Icon(Icons.search_rounded, size: 18, color: _green1),
+                        onPressed: () => ctrl.onHashtagTap(kw),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, size: 18, color: _textMid),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSearchNotePreviewCard(String topicKeyword) {
+    final String summaryTxt = ctrl.searchNoteSummary.value.trim();
+    final String descTxt = ctrl.searchNoteDescription.value.trim();
+    final String displayTxt = summaryTxt.isNotEmpty ? summaryTxt : descTxt;
+    if (displayTxt.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFF0284C7).withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.auto_stories_rounded, size: 18, color: Color(0xFF0284C7)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  topicKeyword.isNotEmpty ? "$topicKeyword — Notes & Summary" : "Notes & Summary",
+                  style: const TextStyle(color: _textDark, fontSize: 14, fontWeight: FontWeight.bold),
+                ),
+              ),
+              TextButton(
+                onPressed: () => ctrl.toggleShowStudyMode(true),
+                child: const Text("Study Mode", style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            displayTxt,
+            maxLines: 6,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: _textMid, fontSize: 13, height: 1.45),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _showPointCheckbox() {

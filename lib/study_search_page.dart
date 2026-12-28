@@ -138,7 +138,8 @@ class StudySearchPage extends StatelessWidget {
                       ctrl.description.value.isEmpty &&
                       ctrl.summary.value.isEmpty &&
                       ctrl.summaryLines.isEmpty &&
-                      ctrl.descriptionPages.isEmpty) {
+                      ctrl.descriptionPages.isEmpty &&
+                      ctrl.associatedKeywords.isEmpty) {
                     return Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -401,7 +402,8 @@ class StudySearchPage extends StatelessWidget {
           controller.summary.value.isNotEmpty ||
           controller.summaryLines.isNotEmpty ||
           controller.pointByPointList.isNotEmpty ||
-          controller.point.value.isNotEmpty;
+          controller.point.value.isNotEmpty ||
+          controller.associatedKeywords.isNotEmpty;
 
       if (!controller.isNoteLoading.value && !hasAnyNote) {
         return const Center(
@@ -409,21 +411,97 @@ class StudySearchPage extends StatelessWidget {
         );
       }
 
+      final assocItems = controller.associatedKeywords;
+
       return SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-        child: ClassifiedStudyContentWidget(
-          keyword: topicName,
-          description: controller.description.value,
-          summary: controller.summary.value,
-          summaryLines: List<String>.from(controller.summaryLines),
-          pointByPoint: List<dynamic>.from(controller.pointByPointList),
-          point: controller.point.value,
-          category: topicName,
-          isLoading: controller.isNoteLoading.value,
-          onKeywordTap: (subKw) {
-            StudyModeHelper.open(keyword: subKw, category: topicName);
-          },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (assocItems.isNotEmpty) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: primary.withValues(alpha: 0.16)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.account_tree_rounded, color: primary, size: 17),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            "Associated Topics (${assocItems.length})",
+                            style: const TextStyle(
+                              color: AppTheme.textDark,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: assocItems.map((item) {
+                        final kw = (item['keyword'] ?? '').toString().trim();
+                        final desc = (item['description'] ?? '').toString().trim();
+                        final sum = (item['summary'] ?? '').toString().trim();
+                        final pt = (item['point'] ?? '').toString().trim();
+                        final cat = (item['category'] ?? '').toString().trim();
+                        final kid = item['id'] is int ? item['id'] as int : int.tryParse(item['id']?.toString() ?? '');
+                        return ActionChip(
+                          avatar: Icon(Icons.menu_book_rounded, size: 15, color: primary),
+                          label: Text(
+                            kw,
+                            style: const TextStyle(
+                              color: AppTheme.textDark,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          backgroundColor: primary.withValues(alpha: 0.06),
+                          side: BorderSide(color: primary.withValues(alpha: 0.2)),
+                          onPressed: () {
+                            StudyModeHelper.open(
+                              keyword: kw,
+                              kid: kid,
+                              description: desc.isNotEmpty ? desc : null,
+                              summary: sum.isNotEmpty ? sum : null,
+                              point: pt.isNotEmpty ? pt : null,
+                              category: cat.isNotEmpty ? cat : topicName,
+                              strictPreloaded: desc.isNotEmpty || sum.isNotEmpty || pt.isNotEmpty,
+                            );
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            ClassifiedStudyContentWidget(
+              keyword: topicName,
+              description: controller.description.value,
+              summary: controller.summary.value,
+              summaryLines: List<String>.from(controller.summaryLines),
+              pointByPoint: List<dynamic>.from(controller.pointByPointList),
+              point: controller.point.value,
+              category: topicName,
+              isLoading: controller.isNoteLoading.value,
+              onKeywordTap: (subKw) {
+                StudyModeHelper.open(keyword: subKw, category: topicName);
+              },
+            ),
+          ],
         ),
       );
     });

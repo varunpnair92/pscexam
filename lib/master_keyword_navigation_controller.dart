@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'api_client.dart';
 import 'app_config.dart';
+import 'exam_keyword_filter.dart';
 import 'master_keyword_model.dart';
 import 'study_controller.dart';
 
@@ -92,7 +93,10 @@ class MasterKeywordNavigationController extends GetxController {
         if (data['roots'] != null) {
           final List rootsList = data['roots'];
           nodes.assignAll(
-            rootsList.map((e) => MasterKeywordNode.fromJson(e)).toList(),
+            rootsList
+                .map((e) => MasterKeywordNode.fromJson(e))
+                .where((n) => !isExamMappedKeyword(n.keyword))
+                .toList(),
           );
         } else {
           nodes.clear();
@@ -149,6 +153,7 @@ class MasterKeywordNavigationController extends GetxController {
           List<Map<String, dynamic>> newBreadcrumb = [];
           if (data['parent_chain'] != null && (data['parent_chain'] as List).isNotEmpty) {
             newBreadcrumb = (data['parent_chain'] as List)
+                .where((e) => !isExamMappedKeyword(e['keyword']?.toString()))
                 .map((e) => {'id': e['id'], 'keyword': e['keyword'].toString()})
                 .toList();
           }
@@ -163,7 +168,12 @@ class MasterKeywordNavigationController extends GetxController {
           // Sub-children
           if (data['children'] != null && (data['children'] as List).isNotEmpty) {
             final List ch = data['children'];
-            nodes.assignAll(ch.map((e) => MasterKeywordNode.fromJson(e)).toList());
+            nodes.assignAll(
+              ch
+                  .map((e) => MasterKeywordNode.fromJson(e))
+                  .where((n) => !isExamMappedKeyword(n.keyword))
+                  .toList(),
+            );
             currentChildrenCount.value = nodes.length;
           } else {
             // Leaf node: no children
@@ -176,7 +186,17 @@ class MasterKeywordNavigationController extends GetxController {
         }
         // Case B: Multiple fuzzy matches
         else if (data['matches'] != null && (data['matches'] as List).isNotEmpty) {
-          final List matches = data['matches'];
+          final List matches = (data['matches'] as List)
+              .where((m) => !isExamMappedKeyword(m['keyword']?.toString()))
+              .toList();
+          if (matches.isEmpty) {
+            nodes.clear();
+            currentChildrenCount.value = 0;
+            breadcrumbs.clear();
+            currentKeyword.value = trimmed;
+            parentTitle.value = "No results for '$trimmed'";
+            return;
+          }
           final first = matches.first;
           final String firstKw = (first['keyword'] ?? '').toString().trim();
           final String normTrimmed = trimmed.replaceAll('കേരളം ', 'കേരള ').replaceAll('keralam ', 'kerala ').trim();
@@ -247,6 +267,7 @@ class MasterKeywordNavigationController extends GetxController {
         List<Map<String, dynamic>> newBreadcrumb = [];
         if (data['parent_chain'] != null && (data['parent_chain'] as List).isNotEmpty) {
           newBreadcrumb = (data['parent_chain'] as List)
+              .where((e) => !isExamMappedKeyword(e['keyword']?.toString()))
               .map((e) => {'id': e['id'], 'keyword': e['keyword'].toString()})
               .toList();
         }
@@ -260,7 +281,12 @@ class MasterKeywordNavigationController extends GetxController {
 
         if (data['children'] != null && (data['children'] as List).isNotEmpty) {
           final List ch = data['children'];
-          nodes.assignAll(ch.map((e) => MasterKeywordNode.fromJson(e)).toList());
+          nodes.assignAll(
+            ch
+                .map((e) => MasterKeywordNode.fromJson(e))
+                .where((n) => !isExamMappedKeyword(n.keyword))
+                .toList(),
+          );
           currentChildrenCount.value = nodes.length;
         } else {
           nodes.clear();
