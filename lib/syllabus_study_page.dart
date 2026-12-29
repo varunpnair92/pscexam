@@ -289,6 +289,16 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     return _childrenOf(sub.first).isNotEmpty;
   }
 
+  /// Renders single-child unit containers with the same folder card style whenever
+  /// sibling items at this level are drillable unit folders, preventing visual disorder.
+  bool _shouldRenderAsFolderCard(
+    Map<String, dynamic> node,
+    List<Map<String, dynamic>> siblings,
+  ) {
+    if (_isDrillableSection(node)) return true;
+    return _childrenOf(node).isNotEmpty && siblings.any(_isDrillableSection);
+  }
+
   List<Map<String, dynamic>> _leafNodesOf(Map<String, dynamic> node) {
     final sub = _childrenOf(node);
     if (sub.isEmpty) return [node];
@@ -1095,11 +1105,14 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
                                 else
                                   ...List.generate(visibleChapters.length, (i) {
                                     final item = visibleChapters[i];
-                                    if (_isDrillableSection(item)) {
+                                    if (_shouldRenderAsFolderCard(item, visibleChapters)) {
                                       return _buildSectionFolderCard(item, i + 1);
                                     }
                                     final bool isLast = i == visibleChapters.length - 1 ||
-                                        _isDrillableSection(visibleChapters[i + 1]);
+                                        _shouldRenderAsFolderCard(
+                                          visibleChapters[i + 1],
+                                          visibleChapters,
+                                        );
                                     return _buildLearningPathCard(
                                       item,
                                       i + 1,
@@ -1240,7 +1253,9 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
     final int pct = (progress * 100).round();
 
     final int directCount = _displayChapters.length;
-    final int drillableCount = _displayChapters.where(_isDrillableSection).length;
+    final int drillableCount = _displayChapters
+        .where((c) => _shouldRenderAsFolderCard(c, _displayChapters))
+        .length;
     final String firstStatLabel = drillableCount > 0 && totalLeaves > directCount
         ? '$directCount Units • $totalLeaves Lessons'
         : '$directCount Lessons';
@@ -1840,7 +1855,9 @@ class _SyllabusStudyPageState extends State<SyllabusStudyPage> {
 
   Widget _buildChaptersHeader(List<Map<String, dynamic>> visibleChapters) {
     final int count = visibleChapters.length;
-    final int drillableCount = visibleChapters.where(_isDrillableSection).length;
+    final int drillableCount = visibleChapters
+        .where((c) => _shouldRenderAsFolderCard(c, visibleChapters))
+        .length;
     final String heading = drillableCount == count && count > 0
         ? 'SECTIONS & UNITS'
         : (drillableCount > 0 ? 'UNITS & LESSONS' : 'CHAPTERS & LESSONS');
