@@ -61,6 +61,7 @@ class _NewsTickerWidgetState extends State<NewsTickerWidget> {
       return GestureDetector(
         onTap: () => Get.toNamed('/newsfeeder'),
         child: Container(
+          height: 44,
           margin: const EdgeInsets.symmetric(vertical: 4), // 🔥 Up to border (no horizontal margin)
           decoration: BoxDecoration(
             color: Colors.white,
@@ -74,122 +75,208 @@ class _NewsTickerWidgetState extends State<NewsTickerWidget> {
             ],
             border: Border.all(color: const Color(0xFF1B8A4E).withValues(alpha: 0.08)),
           ),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // ─── FLASH NEWS Label ───
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Color(0xFF1B8A4E), Color(0xFF27AE60)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.only(
-                      topLeft: Radius.circular(11),
-                      bottomLeft: Radius.circular(11),
-                    ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // ─── FLASH NEWS Label ───
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xFF1B8A4E), Color(0xFF27AE60)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
-                  alignment: Alignment.center,
-                  child: const Text(
-                    "FLASH",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.0,
-                    ),
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(11),
+                    bottomLeft: Radius.circular(11),
                   ),
                 ),
-                
-                const SizedBox(width: 10),
-                
-                // ─── Scrolling Content ───
-                Expanded(
-                  child: Stack(
-                    alignment: Alignment.centerLeft,
-                    children: [
-                      // 1. Invisible items to determine max height + buffer
-                      Opacity(
-                        opacity: 0,
-                        child: IgnorePointer(
-                          child: Stack(
-                            children: newsCtrl.newsList.map((item) => Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12), // Buffer to avoid overflow
-                              child: _buildNewsContent(item),
-                            )).toList(),
-                          ),
-                        ),
+                alignment: Alignment.center,
+                child: const Text(
+                  "FLASH",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+              ),
+
+              const SizedBox(width: 10),
+
+              // ─── Single-Line Heading Scroller ───
+              Expanded(
+                child: PageView.builder(
+                  controller: _pageController,
+                  scrollDirection: Axis.vertical,
+                  itemCount: newsCtrl.newsList.length,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemBuilder: (context, index) {
+                    final item = newsCtrl.newsList[index];
+                    return Align(
+                      alignment: Alignment.centerLeft,
+                      child: _SingleLineHeadlineMarquee(
+                        key: ValueKey('ticker_${item.id}_${item.title}'),
+                        item: item,
+                        isPaused: _isPaused,
                       ),
-                      // 2. The actual PageView
-                      Positioned.fill(
-                        child: PageView.builder(
-                          controller: _pageController,
-                          scrollDirection: Axis.vertical,
-                          itemCount: newsCtrl.newsList.length,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemBuilder: (context, index) {
-                            return Center(
-                              child: _buildNewsContent(newsCtrl.newsList[index]),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
+                    );
+                  },
+                ),
+              ),
+
+              GestureDetector(
+                onTap: () => setState(() => _isPaused = !_isPaused),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Icon(
+                    _isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                    color: const Color(0xFF1B8A4E),
+                    size: 18,
                   ),
                 ),
-                
-                GestureDetector(
-                  onTap: () => setState(() => _isPaused = !_isPaused),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Icon(
-                      _isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                      color: const Color(0xFF1B8A4E),
-                      size: 18,
-                    ),
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded, color: Color(0xFF1B8A4E), size: 18),
-                const SizedBox(width: 8),
-              ],
-            ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: Color(0xFF1B8A4E), size: 18),
+              const SizedBox(width: 8),
+            ],
           ),
         ),
       );
     });
   }
+}
 
-  Widget _buildNewsContent(NewsItem item) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Center(
-        child: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: item.content,
-                style: const TextStyle(
-                  color: Color(0xFF0D3320),
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  height: 1.2,
-                ),
+class _SingleLineHeadlineMarquee extends StatefulWidget {
+  final NewsItem item;
+  final bool isPaused;
+
+  const _SingleLineHeadlineMarquee({
+    super.key,
+    required this.item,
+    required this.isPaused,
+  });
+
+  @override
+  State<_SingleLineHeadlineMarquee> createState() => _SingleLineHeadlineMarqueeState();
+}
+
+class _SingleLineHeadlineMarqueeState extends State<_SingleLineHeadlineMarquee>
+    with SingleTickerProviderStateMixin {
+  final ScrollController _scrollCtrl = ScrollController();
+  AnimationController? _animCtrl;
+  Timer? _pauseTimer;
+
+  static String _extractHeadline(NewsItem item) {
+    final lines = item.content
+        .split('\n')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (lines.isNotEmpty) return lines.first;
+    return item.title.trim();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initMarquee());
+  }
+
+  @override
+  void didUpdateWidget(covariant _SingleLineHeadlineMarquee oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isPaused != widget.isPaused) {
+      if (widget.isPaused) {
+        _pauseTimer?.cancel();
+        _animCtrl?.stop();
+      } else {
+        _initMarquee();
+      }
+    }
+  }
+
+  void _initMarquee() {
+    if (!mounted || widget.isPaused || !_scrollCtrl.hasClients) return;
+    final maxScroll = _scrollCtrl.position.maxScrollExtent;
+    if (maxScroll <= 4) return;
+
+    _animCtrl?.dispose();
+    final ms = ((maxScroll / 42.0).clamp(2.2, 10.0) * 1000).round();
+    final ctrl = AnimationController(vsync: this, duration: Duration(milliseconds: ms));
+    _animCtrl = ctrl;
+
+    ctrl.addListener(() {
+      if (_scrollCtrl.hasClients) {
+        _scrollCtrl.jumpTo(ctrl.value * maxScroll);
+      }
+    });
+    ctrl.addStatusListener((status) {
+      if (!mounted || widget.isPaused) return;
+      if (status == AnimationStatus.completed) {
+        _pauseTimer?.cancel();
+        _pauseTimer = Timer(const Duration(milliseconds: 550), () {
+          if (!mounted || widget.isPaused) return;
+          if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
+          ctrl.forward(from: 0);
+        });
+      }
+    });
+
+    _pauseTimer?.cancel();
+    _pauseTimer = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted || widget.isPaused) return;
+      ctrl.forward(from: 0);
+    });
+  }
+
+  @override
+  void dispose() {
+    _pauseTimer?.cancel();
+    _animCtrl?.dispose();
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final headline = _extractHeadline(widget.item);
+    final tag = widget.item.title.trim().toUpperCase();
+
+    return SingleChildScrollView(
+      controller: _scrollCtrl,
+      scrollDirection: Axis.horizontal,
+      physics: const NeverScrollableScrollPhysics(),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (tag.isNotEmpty) ...[
+            Text(
+              "#$tag",
+              maxLines: 1,
+              softWrap: false,
+              style: const TextStyle(
+                color: Color(0xFF3498DB),
+                fontSize: 11.5,
+                fontWeight: FontWeight.w900,
               ),
-              TextSpan(
-                text: " #${item.title.toUpperCase()}",
-                style: const TextStyle(
-                  color: Color(0xFF3498DB), // Light Blue
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
+            ),
+            const SizedBox(width: 6),
+          ],
+          Text(
+            headline,
+            maxLines: 1,
+            softWrap: false,
+            style: const TextStyle(
+              color: Color(0xFF0D3320),
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              height: 1.2,
+            ),
           ),
-          textAlign: TextAlign.start,
-        ),
+          const SizedBox(width: 24),
+        ],
       ),
     );
   }

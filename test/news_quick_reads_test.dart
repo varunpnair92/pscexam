@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:psc_exam/news_controller.dart';
 import 'package:psc_exam/news_feeder_page.dart';
 import 'package:psc_exam/news_model.dart';
+import 'package:psc_exam/news_ticker_widget.dart';
 
 void main() {
   testWidgets('NewsFeederPage filters day-wise & opens Quick Reads with Pause/Stop controls', (tester) async {
@@ -105,6 +106,45 @@ void main() {
     // Close Quick Reads
     await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    Get.reset();
+  });
+
+  testWidgets('NewsTickerWidget shows single-line heading and pause toggle', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    Get.testMode = true;
+    Get.reset();
+    final controller = Get.put(NewsController());
+    controller.newsList.assignAll([
+      NewsItem(
+        id: 101,
+        title: 'MANORAMA ONLINE',
+        content: 'കേരള വാർത്തകൾ\nപ്രധാന പ്രഖ്യാപനങ്ങൾ ഇവിടെ വായിക്കാം.',
+        active: true,
+        date: DateTime(2026, 12, 30),
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      const GetMaterialApp(
+        home: Scaffold(
+          body: NewsTickerWidget(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.textContaining('MANORAMA ONLINE'), findsOneWidget);
+    expect(find.textContaining('കേരള വാർത്തകൾ'), findsOneWidget);
+    expect(find.textContaining('പ്രധാന പ്രഖ്യാപനങ്ങൾ'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.pause_rounded));
+    await tester.pump();
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
