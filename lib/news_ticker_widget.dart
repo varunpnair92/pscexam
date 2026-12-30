@@ -16,6 +16,7 @@ class _NewsTickerWidgetState extends State<NewsTickerWidget> {
   late PageController _pageController;
   Timer? _timer;
   int _currentPage = 0;
+  bool _isPaused = false;
 
   @override
   void initState() {
@@ -25,8 +26,9 @@ class _NewsTickerWidgetState extends State<NewsTickerWidget> {
   }
 
   void _startTimer() {
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 4), (timer) {
-      if (newsCtrl.newsList.isEmpty) return;
+      if (_isPaused || newsCtrl.newsList.isEmpty) return;
       
       if (_currentPage < newsCtrl.newsList.length - 1) {
         _currentPage++;
@@ -65,12 +67,12 @@ class _NewsTickerWidgetState extends State<NewsTickerWidget> {
             borderRadius: BorderRadius.circular(12),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.04),
+                color: Colors.black.withValues(alpha: 0.04),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
             ],
-            border: Border.all(color: const Color(0xFF1B8A4E).withOpacity(0.08)),
+            border: Border.all(color: const Color(0xFF1B8A4E).withValues(alpha: 0.08)),
           ),
           child: IntrinsicHeight(
             child: Row(
@@ -139,6 +141,17 @@ class _NewsTickerWidgetState extends State<NewsTickerWidget> {
                   ),
                 ),
                 
+                GestureDetector(
+                  onTap: () => setState(() => _isPaused = !_isPaused),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Icon(
+                      _isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                      color: const Color(0xFF1B8A4E),
+                      size: 18,
+                    ),
+                  ),
+                ),
                 const Icon(Icons.chevron_right_rounded, color: Color(0xFF1B8A4E), size: 18),
                 const SizedBox(width: 8),
               ],
